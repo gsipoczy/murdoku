@@ -1,5 +1,7 @@
 use serde::Deserialize;
 use std::collections::HashMap;
+use crate::mods::common::types::*;
+use crate::mods::common::enums::*;
 
 /// Helper struct matching the top-level YAML structure
 #[derive(Deserialize)]
@@ -8,4 +10,56 @@ pub struct RawPuzzleFile {
     /// Option<Vec<String>> handles `cecil:` (null) as well as `cecil: []`
     #[serde(default)]
     pub clues: HashMap<String, Option<Vec<String>>>,
+}
+
+#[derive(Debug)]
+pub struct Context {
+    pub setting: String,
+    pub story: String,
+}
+
+impl Context {
+    pub fn init() -> Self {
+        Self {
+            setting: String::from(""), 
+            story: String::from(""),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Game {
+    pub size: usize,
+    pub maps: HashMap<String, Table>,
+    pub clues: HashMap<char, Vec<Clue>>,
+    pub context: Context,
+}
+
+impl Game {
+    pub fn new_basic(
+        size: usize,
+        maps: HashMap<String, Table>,
+        clues: HashMap<char, Vec<Clue>>,
+    ) -> Self {
+        Self {
+            size, 
+            maps, 
+            clues,
+            context: Context::init(),
+        }
+    }
+
+    pub fn new_full(
+        size: usize,
+        maps: HashMap<String, Table>,
+        clues: HashMap<char, Vec<Clue>>,
+        context: Context,
+    ) -> Self {
+        Self {
+            size, 
+            maps, 
+            clues,
+            context,
+        }
+    }
 }

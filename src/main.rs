@@ -3,7 +3,8 @@ use std::process;
 
 use crate::mods::solver::*;
 use crate::mods::common::fns::print::*;
-use crate::mods::common::fns::files::*;
+use crate::mods::common::fns::load::*;
+use crate::mods::common::structs::*;
 
 fn main() {
     println!("Input file: {:?}", input_file_path());
@@ -17,8 +18,8 @@ fn main() {
         }
     };
 
-    let (game_size, locations, clues) = match load_data(yaml) {
-        Ok((n, loc, clu)) => (n, loc, clu),
+    let game: Game = match load_data(yaml) {
+        Ok(game) => game,
         Err(err) => {
             // Prints the clean message defined by `#[error(...)]` in LoadError
             eprintln!("Error loading puzzle file: {err}");
@@ -30,9 +31,9 @@ fn main() {
     println!("********************************************************************************");
     println!("********************************************************************************");
     println!("\n\nLoaded Game:\n\n");
-    print_tables(game_size, &locations, &clues);
+    print_tables(game.size, &game.maps, &game.clues);
 
-    let solver = match Solver::new(game_size, &locations, &clues) {
+    let solver = match Solver::new(game.size,&game.maps, &game.clues) {
         Ok(s) => s,
         Err(err) => {
             eprintln!("Error initializing solver: {err}");

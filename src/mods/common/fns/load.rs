@@ -27,11 +27,11 @@ pub fn load_file(path: PathBuf,) -> Result<String, LoadError> {
     Ok(content)
 }
 
-/// Parses the YAML string and returns:
+/// Parses the YAML string and returns a Game:
 /// `(n, location_tables, parsed_clues_by_person_initial)`
 pub fn load_data(
     content: String,
-) -> Result<(usize, HashMap<String, Table>, HashMap<char, Vec<Clue>>), LoadError> {
+) -> Result<Game, LoadError> {
     let raw: RawPuzzleFile = serde_yml::from_str(&content)?;
 
     // 1. Parse `location` tables
@@ -210,5 +210,5 @@ pub fn load_data(
         }
     }
 
-    Ok((expected_n.unwrap(), location_map, clues_map))
+    Ok(Game::new_basic(expected_n.unwrap(), location_map, clues_map))
 }
