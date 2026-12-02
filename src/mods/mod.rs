@@ -1,5 +1,3 @@
-pub mod clue;
-pub mod fileio;
-pub mod general;
-pub mod globals;
+pub mod common;
 pub mod solver;
+

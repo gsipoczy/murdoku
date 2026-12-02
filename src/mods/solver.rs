@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::io::{self, Write};
 use rand::seq::SliceRandom;
-
-use crate::mods::globals::*;
+use crate::mods::common::constants::*;
+use crate::mods::common::types::*;
+use crate::mods::common::enums::*;
 
 pub type Bitboard = [u32; MAX_SIZE];
 

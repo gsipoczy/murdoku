@@ -1,29 +1,37 @@
-use crate::mods::clue::*;
-use crate::mods::general::*;
-use crate::mods::globals::*;
-use std::collections::HashMap;
+use std::path::PathBuf;
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use crate::mods::common::constants::*;
+use crate::mods::common::errors::*;
+use crate::mods::common::types::*;
+use crate::mods::common::enums::*;
+use crate::mods::common::structs::*;
+use crate::mods::common::fns::general::*;
+use crate::mods::common::fns::clue::*;
+use std::collections::HashMap;
 
+/// Get the path of the current program execution directory
 pub fn app_base_dir() -> PathBuf {
     env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
-
+/// Get the complete game yaml file path
 pub fn input_file_path() -> PathBuf {
     let base = app_base_dir();
-    let file_path = base.join("killer.yaml");
+    let file_path = base.join(GAME_YAML);
     file_path
 }
 
-/// Reads a YAML file and parses its keys into a HashMap of 24x24 char tables.
-/// Returns `Ok((n, map))` where `n` is the validated `n x n` dimension shared across all tables.
-/// Loads the YAML file and returns:
+/// Load the game yaml into a String
+pub fn load_file(path: PathBuf,) -> Result<String, LoadError> {
+    let content = fs::read_to_string(&path)?;
+    Ok(content)
+}
+
+/// Parses the YAML string and returns:
 /// `(n, location_tables, parsed_clues_by_person_initial)`
 pub fn load_data(
-    path: PathBuf,
+    content: String,
 ) -> Result<(usize, HashMap<String, Table>, HashMap<char, Vec<Clue>>), LoadError> {
-    let content = fs::read_to_string(&path)?;
     let raw: RawPuzzleFile = serde_yml::from_str(&content)?;
 
     // 1. Parse `location` tables

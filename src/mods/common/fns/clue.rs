@@ -1,5 +1,5 @@
-use crate::mods::general::*;
-use crate::mods::globals::*;
+use crate::mods::common::fns::general::*;
+use crate::mods::common::enums::*;
 
 /// Parses one human-readable clue line like `"north cecil 3"` or `"alone"`.
 pub fn parse_single_clue(line: &str) -> Result<Clue, String> {
