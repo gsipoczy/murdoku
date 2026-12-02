@@ -517,7 +517,128 @@ impl Solver {
             println!();
         }
     }
+
+    // UNIQUENESS FUNCTIONS
+
+    /// Returns `true` if the puzzle has **exactly one** valid solution.
+    /// Stops searching immediately as soon as a 2nd solution is found.
+    pub fn has_unique_solution(&self) -> bool {
+        self.count_solutions(2) == 1
+    }
+
+    /// Counts valid solutions up to `limit`.
+    pub fn count_solutions(&self, limit: usize) -> usize {
+        if limit == 0 {
+            return 0;
+        }
+
+        let mut placements = [None; MAX_SIZE];
+        let mut count = 0;
+
+        // Note: replace `&self.masks` with whatever field name `self.solve()` passes to `self.backtrack`
+        self.backtrack_count(
+            &mut placements[..self.n],
+            &self.initial_masks,
+            0,
+            0,
+            0,
+            &mut count,
+            limit,
+        );
+
+        count
+    }
+
+    fn backtrack_count(
+        &self,
+        placements: &mut [Option<(usize, usize)>],
+        masks: &[Bitboard],
+        used_rows: u32,
+        used_cols: u32,
+        placed_count: usize,
+        count: &mut usize,
+        limit: usize,
+    ) {
+        if *count >= limit {
+            return;
+        }
+
+        if placed_count == self.n {
+            if self.verify_final_room_rules(placements) {
+                *count += 1;
+            }
+            return;
+        }
+
+        // MRV: pick unassigned person with fewest remaining valid cells
+        let mut best_idx = None;
+        let mut min_candidates = u32::MAX;
+
+        for idx in 0..self.n {
+            if placements[idx].is_some() {
+                continue;
+            }
+
+            let mut candidates = 0;
+            for r in 0..self.n {
+                if (used_rows & (1 << r)) != 0 {
+                    continue;
+                }
+                candidates += (masks[idx][r] & !used_cols).count_ones();
+            }
+
+            if candidates == 0 {
+                return; // Dead end
+            }
+
+            if candidates < min_candidates {
+                min_candidates = candidates;
+                best_idx = Some(idx);
+                if min_candidates == 1 {
+                    break;
+                }
+            }
+        }
+
+        let idx = best_idx.unwrap();
+
+        for r in 0..self.n {
+            if (used_rows & (1 << r)) != 0 {
+                continue;
+            }
+
+            let mut row_bits = masks[idx][r] & !used_cols;
+            while row_bits != 0 {
+                let c = row_bits.trailing_zeros() as usize;
+                row_bits &= row_bits - 1;
+
+                if !self.is_consistent_so_far(idx, r, c, placements) {
+                    continue;
+                }
+
+                placements[idx] = Some((r, c));
+
+                self.backtrack_count(
+                    placements,
+                    masks,
+                    used_rows | (1 << r),
+                    used_cols | (1 << c),
+                    placed_count + 1,
+                    count,
+                    limit,
+                );
+
+                placements[idx] = None;
+
+                if *count >= limit {
+                    return;
+                }
+            }
+        }
+    }
 }
+
+
 
 
 // --- Helper Functions ---
