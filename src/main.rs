@@ -1,53 +1,24 @@
-pub mod mods;
-use std::process;
+/*
 
-use crate::mods::solver::solver::*;
-use crate::mods::common::fns::print_functions::*;
-use crate::mods::common::fns::load_game::*;
-use crate::mods::common::structs::*;
+After having src/bin/solve.rs, the simple
+
+> cargo run
+
+does not work anymore.
+Even this main() must be run as
+
+> cargo run --bin murdoku
+
+(or whatever is the crate's name in Cargo.toml)
+
+*/
+
 
 fn main() {
-    println!("Input file: {:?}", input_file_path());
-
-    let yaml = match load_file(input_file_path()) {
-        Ok(yaml) => yaml,
-        Err(err) => {
-            // Prints the clean message defined by `#[error(...)]` in LoadError
-            eprintln!("Error loading puzzle file: {err}");
-            process::exit(1);
-        }
-    };
-
-    let game: Game = match load_data(yaml) {
-        Ok(game) => game,
-        Err(err) => {
-            // Prints the clean message defined by `#[error(...)]` in LoadError
-            eprintln!("Error loading puzzle file: {err}");
-            process::exit(1);
-        }
-    };
-
-    println!("********************************************************************************");
-    println!("********************************************************************************");
-    println!("********************************************************************************");
-    println!("\n\nLoaded Game:\n\n");
-    print_tables(game.size, &game.maps, &game.clues);
-
-    let solver = match Solver::new(game.size,&game.maps, &game.clues) {
-        Ok(s) => s,
-        Err(err) => {
-            eprintln!("Error initializing solver: {err}");
-            process::exit(1);
-        }
-    };
-
-    println!("********************************************************************************");
-    println!("********************************************************************************");
-    println!("********************************************************************************");
-    println!("\n\nSolution:\n\n");
-
-    match solver.solve() {
-        Some(solution) => solver.reveal_solution(&solution),
-        None => println!("No valid solution found! Double-check your clues and map."),
-    }
+   println!("Under construction.");
+   println!("\n");
+   println!("You can run the solver itself with");
+   println!("\n");
+   println!("> cargo run --bin solve");
+   println!("\n");
 }
