@@ -4,16 +4,9 @@ use rand::seq::SliceRandom;
 use crate::mods::common::constants::*;
 use crate::mods::common::types::*;
 use crate::mods::common::enums::*;
+use crate::mods::common::structs::*;
+use crate::mods::common::fns::general::*;
 
-pub type Bitboard = [u32; MAX_SIZE];
-
-#[derive(Debug, Clone, Copy)]
-pub struct Placement {
-    pub person: char,
-    pub row: usize,
-    pub col: usize,
-    pub is_victim: bool,
-}
 
 pub struct Solver {
     n: usize,
@@ -429,8 +422,11 @@ impl Solver {
     fn person_index(&self, ch: char) -> usize {
         self.people.iter().position(|&p| p == ch).unwrap()
     }
+
+
+
     /// Step-by-step interactive reveal: shows 1 person at a time, waiting for Enter.
-        pub fn reveal_solution(&self, solution: &[Placement]) {
+    pub fn reveal_solution(&self, solution: &[Placement]) {
         // Shuffle ALL people (including the victim) so ENTER picks anyone at random
         let mut remaining: Vec<Placement> = solution.to_vec();
         remaining.shuffle(&mut rand::rng());
@@ -522,6 +518,8 @@ impl Solver {
         }
     }
 }
+
+
 // --- Helper Functions ---
 fn check_direction(
     pos: (usize, usize),
@@ -574,17 +572,4 @@ fn room_mask(n: usize, rooms: &Table, target_room: char) -> Bitboard {
         }
     }
     m
-}
-fn mask_and(target: &mut Bitboard, other: &Bitboard) {
-    for r in 0..MAX_SIZE {
-        target[r] &= other[r];
-    }
-}
-fn mask_and_not(target: &mut Bitboard, other: &Bitboard) {
-    for r in 0..MAX_SIZE {
-        target[r] &= !other[r];
-    }
-}
-fn count_bits(board: &Bitboard) -> u32 {
-    board.iter().map(|row| row.count_ones()).sum()
 }

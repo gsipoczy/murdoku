@@ -1,9 +1,9 @@
 pub mod mods;
 use std::process;
 
-use crate::mods::solver::*;
-use crate::mods::common::fns::print::*;
-use crate::mods::common::fns::load::*;
+use crate::mods::solver::solver::*;
+use crate::mods::common::fns::print_functions::*;
+use crate::mods::common::fns::load_game::*;
 use crate::mods::common::structs::*;
 
 fn main() {

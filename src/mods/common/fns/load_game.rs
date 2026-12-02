@@ -7,7 +7,7 @@ use crate::mods::common::types::*;
 use crate::mods::common::enums::*;
 use crate::mods::common::structs::*;
 use crate::mods::common::fns::general::*;
-use crate::mods::common::fns::clue::*;
+use crate::mods::common::fns::parse_clue::*;
 use std::collections::HashMap;
 
 /// Get the path of the current program execution directory

@@ -63,3 +63,12 @@ impl Game {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy)]
+pub struct Placement {
+    pub person: char,
+    pub row: usize,
+    pub col: usize,
+    pub is_victim: bool,
+}
+
