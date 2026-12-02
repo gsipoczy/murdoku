@@ -1,0 +1,102 @@
+# Murdoku Solver
+#
+# - you can use any character to symbolize rooms, objects or persons, just be consequent:
+# - no 2 room/object/person should have the same letter (in case of persons the first letter)
+# - room letters are small
+# - object letter are
+#   - small, if the object is 'walkable', the player can be ON it (like a 'b'ed or 'c'hair)
+#   - CAPITAL, if 'not walkable', the player can only be BESIDE it (like a 'S'helf)
+# - player can have full names, or just an initial, small or capital, does not count.
+# 
+# - the game field is always SQUARE (n x n), 2 <= n <= 25 (but this can be easily changed in the code if you want).
+#   the 25 of upper limit has nothing to do with the game itself, just because we use the English alphabet to symbolize rooms, objects and persons, and there are 26 letters in the alphabet.
+#
+# Clues:
+#
+# The clues always start with a keyword and some obligatory or optional parameters.
+# The general syntax is:
+#
+#   Player:
+#     - command1 [param1] [param2] ...
+#     - command2 [param1] [param2] ...
+#
+# Example:
+#   Alaric:
+#     - touching_wall
+#     - south Wren
+#   
+# The full list of clue types you can find in the code, see the definition of the Clue enum.
+#
+# Below is an example game (a real one from the Android game Enigmic)
+
+location:
+  # c c-ourtyard
+  # d d-ormitory
+  # g g-reenhouse
+  # h great h-all
+  # p p-otions lab
+  # l c-l-assroom
+  # u d-u-ngeon corridoor
+  # y librar-y tower
+  rooms: |
+    dddgggcppp
+    ddddggccyy
+    ddddduuuyy
+    hhhhhuuuyy
+    hhhhhuuuyy
+    hhhhuuuuyy
+    lllluuuuyy
+    llllluuyyy
+    llllllyyyy
+    lllllyyyyy
+  # a armchair
+  # b bed
+  # C crystal ball
+  # F flag
+  # I broomstick rack
+  # K stack of books
+  # m mushroom chair
+  # O owl
+  # P plant
+  # R suit of armor
+  # S shelf
+  # t table
+  # U bubbling cauldron
+  # V vials rack
+  objects: |
+    _a__P___V_
+    b______I__
+    bF________
+    O___R__m__
+    _R_______C
+    _SS__R____
+    __F__mU_K_
+    __tK__U__t
+    __t_S_a__t
+    ____S_Oa__ 
+clues:
+  Alaric:
+    - touching_wall
+    - south Wren
+  Caspian:
+    - west Tibby 5
+    - north Morga 7
+    - north Griplock 5
+  Elowen:
+    - room_has K
+  Griplock:
+    - room_has O
+  Hagbert:
+    - west Griplock 2
+    - east Wren 7
+    - bottom
+  Morga:
+    - south Elowen 4
+  Rowena:
+    - on m
+  Tibby:
+    - room_has I
+  Wren:
+    - west Alaric
+  Quentin:
+    - victim
