@@ -16,7 +16,7 @@ use murdoku::mods::common::structs::*;
 fn main() {
     println!("Input file: {:?}", input_file_path(GAME_YAML
 ));
-    let yaml = match load_file(input_file_path(GAME_YAML)) {
+    let yaml = match load_yaml_file(input_file_path(GAME_YAML)) {
         Ok(yaml) => yaml,
         Err(err) => {
             // Prints the clean message defined by `#[error(...)]` in LoadError

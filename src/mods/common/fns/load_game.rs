@@ -22,7 +22,7 @@ pub fn input_file_path(file_name: &str) -> PathBuf {
 }
 
 /// Load the game yaml into a String
-pub fn load_file(path: PathBuf,) -> Result<String, LoadError> {
+pub fn load_yaml_file(path: PathBuf,) -> Result<String, LoadError> {
     let content = fs::read_to_string(&path)?;
     Ok(content)
 }
