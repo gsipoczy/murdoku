@@ -623,21 +623,19 @@ impl Solver {
                 let c = row_bits.trailing_zeros() as usize;
                 row_bits &= row_bits - 1;
 
-                if !self.is_consistent_so_far(idx, r, c, placements) {
-                    continue;
-                }
-
                 placements[idx] = Some((r, c));
 
-                self.backtrack_count(
-                    placements,
-                    masks,
-                    used_rows | (1 << r),
-                    used_cols | (1 << c),
-                    placed_count + 1,
-                    count,
-                    limit,
-                );
+                if self.is_consistent_so_far(idx, r, c, placements) {
+                    self.backtrack_count(
+                        placements,
+                        masks,
+                        used_rows | (1 << r),
+                        used_cols | (1 << c),
+                        placed_count + 1,
+                        count,
+                        limit,
+                    );
+                }
 
                 placements[idx] = None;
 
@@ -645,6 +643,7 @@ impl Solver {
                     return;
                 }
             }
+
         }
     }
 }
