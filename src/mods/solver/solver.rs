@@ -20,10 +20,13 @@ pub struct Solver {
 
 impl Solver {
     pub fn new(
-        n: usize,
-        location: &HashMap<String, Table>,
-        clues_map: &HashMap<char, Vec<Clue>>,
+        game: &Game
     ) -> Result<Self, String> {
+
+        let n = game.size;
+        let location = &game.maps;
+        let clues_map = &game.clues;
+
         let rooms = *location.get("rooms").ok_or("Missing 'rooms' table")?;
         let objects = *location.get("objects").ok_or("Missing 'objects' table")?;
 
@@ -518,7 +521,15 @@ impl Solver {
         }
     }
 
-    // UNIQUENESS FUNCTIONS
+    /* 
+    ********************************************************************************
+    UNIQUENESS FUNCTIONS
+
+    The functions below are used to ensure, that a created game has exatly 1 solution.
+
+    ********************************************************************************
+    */
+
 
     /// Returns `true` if the puzzle has **exactly one** valid solution.
     /// Stops searching immediately as soon as a 2nd solution is found.

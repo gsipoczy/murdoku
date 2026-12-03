@@ -39,7 +39,7 @@ fn main() {
     println!("\n\nLoaded Game:\n\n");
     print_tables(game.size, &game.maps, &game.clues);
 
-    let solver = match Solver::new(game.size,&game.maps, &game.clues) {
+    let solver = match Solver::new(&game) {
         Ok(s) => s,
         Err(err) => {
             eprintln!("Error initializing solver: {err}");

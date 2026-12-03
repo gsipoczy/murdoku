@@ -12,22 +12,24 @@ pub struct RawPuzzleFile {
     pub clues: HashMap<String, Option<Vec<String>>>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Context {
     pub setting: String,
     pub story: String,
+    pub clue_texts: HashMap<char, Vec<String>>,
 }
 
 impl Context {
-    pub fn init() -> Self {
+    pub fn init(size: usize) -> Self {
         Self {
             setting: String::from(""), 
             story: String::from(""),
+            clue_texts: HashMap::with_capacity(size),
         }
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Game {
     pub size: usize,
     pub maps: HashMap<String, Table>,
@@ -45,7 +47,7 @@ impl Game {
             size, 
             maps, 
             clues,
-            context: Context::init(),
+            context: Context::init(size),
         }
     }
 
