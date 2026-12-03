@@ -15,9 +15,9 @@ pub fn app_base_dir() -> PathBuf {
     env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 /// Get the complete game yaml file path
-pub fn input_file_path() -> PathBuf {
+pub fn input_file_path(file_name: &str) -> PathBuf {
     let base = app_base_dir();
-    let file_path = base.join(GAME_YAML);
+    let file_path = base.join(file_name);
     file_path
 }
 

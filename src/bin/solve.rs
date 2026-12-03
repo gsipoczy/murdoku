@@ -7,15 +7,16 @@ Run it:
 */
 use std::process;
 
+use murdoku::mods::common::constants::GAME_YAML;
 use murdoku::mods::solver::solver::*;
 use murdoku::mods::common::fns::print_functions::*;
 use murdoku::mods::common::fns::load_game::*;
 use murdoku::mods::common::structs::*;
 
 fn main() {
-    println!("Input file: {:?}", input_file_path());
-
-    let yaml = match load_file(input_file_path()) {
+    println!("Input file: {:?}", input_file_path(GAME_YAML
+));
+    let yaml = match load_file(input_file_path(GAME_YAML)) {
         Ok(yaml) => yaml,
         Err(err) => {
             // Prints the clean message defined by `#[error(...)]` in LoadError
