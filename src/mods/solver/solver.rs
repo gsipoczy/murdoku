@@ -223,12 +223,12 @@ impl Solver {
         })
     }
 
-    /// Finds the solution and returns placements sorted: suspects first, victim last.
+        /// Finds the solution and returns placements sorted: suspects first, victim last.
     pub fn solve(&self) -> Option<Vec<Placement>> {
-        let mut placements: Vec<Option<(usize, usize)>> = vec![None; self.n];
-        let masks = self.initial_masks.clone();
+        let mut first_solution = None;
+        self.search_solutions(1, Some(&mut first_solution));
 
-        if self.backtrack(&mut placements, &masks, 0, 0, 0) {
+        first_solution.map(|placements| {
             let mut result = Vec::with_capacity(self.n);
 
             // Add all suspects first (already sorted alphabetically)
@@ -253,10 +253,44 @@ impl Solver {
                 is_victim: true,
             });
 
-            Some(result)
-        } else {
-            None
+            result
+        })
+    }
+
+    /// Returns `true` if the puzzle has **exactly one** valid solution.
+    pub fn has_unique_solution(&self) -> bool {
+        self.count_solutions(2) == 1
+    }
+
+    /// Counts valid solutions up to `limit`.
+    pub fn count_solutions(&self, limit: usize) -> usize {
+        self.search_solutions(limit, None)
+    }
+
+    fn search_solutions(
+        &self,
+        limit: usize,
+        mut first_solution: Option<&mut Option<[Option<(usize, usize)>; MAX_SIZE]>>,
+    ) -> usize {
+        if limit == 0 {
+            return 0;
         }
+
+        let mut placements = [None; MAX_SIZE];
+        let mut count = 0;
+
+        self.backtrack(
+            &mut placements[..self.n],
+            &self.initial_masks,
+            0,
+            0,
+            0,
+            &mut count,
+            limit,
+            &mut first_solution,
+        );
+
+        count
     }
 
     fn backtrack(
@@ -266,9 +300,26 @@ impl Solver {
         used_rows: u32,
         used_cols: u32,
         placed_count: usize,
-    ) -> bool {
+        count: &mut usize,
+        limit: usize,
+        first_solution: &mut Option<&mut Option<[Option<(usize, usize)>; MAX_SIZE]>>,
+    ) {
+        if *count >= limit {
+            return;
+        }
+
         if placed_count == self.n {
-            return self.verify_final_room_rules(placements);
+            if self.verify_final_room_rules(placements) {
+                if *count == 0 {
+                    if let Some(slot) = first_solution.as_deref_mut() {
+                        let mut saved = [None; MAX_SIZE];
+                        saved[..self.n].copy_from_slice(placements);
+                        *slot = Some(saved);
+                    }
+                }
+                *count += 1;
+            }
+            return;
         }
 
         // MRV Heuristic: Pick unplaced person with fewest valid cells left
@@ -277,20 +328,27 @@ impl Solver {
 
         for idx in 0..self.n {
             if placements[idx].is_none() {
-                let count = count_bits(&masks[idx]);
-                if count == 0 {
-                    return false; // Dead end!
+                let mut options = 0;
+                for r in 0..self.n {
+                    if (used_rows & (1 << r)) == 0 {
+                        options += (masks[idx][r] & !used_cols).count_ones();
+                    }
                 }
-                if count < min_options {
-                    min_options = count;
+                if options == 0 {
+                    return; // Dead end!
+                }
+                if options < min_options {
+                    min_options = options;
                     best_idx = Some(idx);
+                    if min_options == 1 {
+                        break;
+                    }
                 }
             }
         }
 
         let idx = best_idx.unwrap();
 
-        // Try each valid (r, c) in masks[idx]
         for r in 0..self.n {
             if (used_rows & (1 << r)) != 0 {
                 continue;
@@ -298,50 +356,54 @@ impl Solver {
             let mut row_bits = masks[idx][r] & !used_cols;
             while row_bits != 0 {
                 let c = row_bits.trailing_zeros() as usize;
-                row_bits &= row_bits - 1; // Clear lowest set bit
+                row_bits &= row_bits - 1;
 
                 placements[idx] = Some((r, c));
 
                 if self.is_consistent_so_far(idx, r, c, placements) {
-                    // Clone masks and remove row `r` & col `c` for all remaining people
-                    let mut next_masks = masks.to_vec();
-                    for other in 0..self.n {
-                        if placements[other].is_none() {
-                            next_masks[other][r] = 0;
-                            for row_mask in &mut next_masks[other][..self.n] {
-                                *row_mask &= !(1 << c);
-                            }
-                        }
-                    }
-
                     // Propagate `Alone` immediately if `idx` is alone in their room
-                    let placed_room = self.rooms[r][c];
                     if self.clues[idx].contains(&Clue::Alone) {
-                        let r_mask = room_mask(self.n, &self.rooms, placed_room);
+                        let mut next_masks = [ [0u32; MAX_SIZE]; MAX_SIZE ];
+                        next_masks[..self.n].copy_from_slice(masks);
+                        let r_mask = room_mask(self.n, &self.rooms, self.rooms[r][c]);
                         for other in 0..self.n {
                             if placements[other].is_none() {
                                 mask_and_not(&mut next_masks[other], &r_mask);
                             }
                         }
-                    }
-
-                    if self.backtrack(
-                        placements,
-                        &next_masks,
-                        used_rows | (1 << r),
-                        used_cols | (1 << c),
-                        placed_count + 1,
-                    ) {
-                        return true;
+                        self.backtrack(
+                            placements,
+                            &next_masks[..self.n],
+                            used_rows | (1 << r),
+                            used_cols | (1 << c),
+                            placed_count + 1,
+                            count,
+                            limit,
+                            first_solution,
+                        );
+                    } else {
+                        self.backtrack(
+                            placements,
+                            masks,
+                            used_rows | (1 << r),
+                            used_cols | (1 << c),
+                            placed_count + 1,
+                            count,
+                            limit,
+                            first_solution,
+                        );
                     }
                 }
 
                 placements[idx] = None;
+
+                if *count >= limit {
+                    return;
+                }
             }
         }
-
-        false
     }
+
 
     /// Checks relational clues involving the newly placed person `idx` at `(r, c)`
     fn is_consistent_so_far(
@@ -521,131 +583,6 @@ impl Solver {
         }
     }
 
-    /* 
-    ********************************************************************************
-    UNIQUENESS FUNCTIONS
-
-    The functions below are used to ensure, that a created game has exatly 1 solution.
-
-    ********************************************************************************
-    */
-
-
-    /// Returns `true` if the puzzle has **exactly one** valid solution.
-    /// Stops searching immediately as soon as a 2nd solution is found.
-    pub fn has_unique_solution(&self) -> bool {
-        self.count_solutions(2) == 1
-    }
-
-    /// Counts valid solutions up to `limit`.
-    pub fn count_solutions(&self, limit: usize) -> usize {
-        if limit == 0 {
-            return 0;
-        }
-
-        let mut placements = [None; MAX_SIZE];
-        let mut count = 0;
-
-        // Note: replace `&self.masks` with whatever field name `self.solve()` passes to `self.backtrack`
-        self.backtrack_count(
-            &mut placements[..self.n],
-            &self.initial_masks,
-            0,
-            0,
-            0,
-            &mut count,
-            limit,
-        );
-
-        count
-    }
-
-    fn backtrack_count(
-        &self,
-        placements: &mut [Option<(usize, usize)>],
-        masks: &[Bitboard],
-        used_rows: u32,
-        used_cols: u32,
-        placed_count: usize,
-        count: &mut usize,
-        limit: usize,
-    ) {
-        if *count >= limit {
-            return;
-        }
-
-        if placed_count == self.n {
-            if self.verify_final_room_rules(placements) {
-                *count += 1;
-            }
-            return;
-        }
-
-        // MRV: pick unassigned person with fewest remaining valid cells
-        let mut best_idx = None;
-        let mut min_candidates = u32::MAX;
-
-        for idx in 0..self.n {
-            if placements[idx].is_some() {
-                continue;
-            }
-
-            let mut candidates = 0;
-            for r in 0..self.n {
-                if (used_rows & (1 << r)) != 0 {
-                    continue;
-                }
-                candidates += (masks[idx][r] & !used_cols).count_ones();
-            }
-
-            if candidates == 0 {
-                return; // Dead end
-            }
-
-            if candidates < min_candidates {
-                min_candidates = candidates;
-                best_idx = Some(idx);
-                if min_candidates == 1 {
-                    break;
-                }
-            }
-        }
-
-        let idx = best_idx.unwrap();
-
-        for r in 0..self.n {
-            if (used_rows & (1 << r)) != 0 {
-                continue;
-            }
-
-            let mut row_bits = masks[idx][r] & !used_cols;
-            while row_bits != 0 {
-                let c = row_bits.trailing_zeros() as usize;
-                row_bits &= row_bits - 1;
-
-                placements[idx] = Some((r, c));
-
-                if self.is_consistent_so_far(idx, r, c, placements) {
-                    self.backtrack_count(
-                        placements,
-                        masks,
-                        used_rows | (1 << r),
-                        used_cols | (1 << c),
-                        placed_count + 1,
-                        count,
-                        limit,
-                    );
-                }
-
-                placements[idx] = None;
-
-                if *count >= limit {
-                    return;
-                }
-            }
-
-        }
-    }
 }
 
 
