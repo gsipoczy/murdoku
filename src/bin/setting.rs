@@ -1,6 +1,8 @@
 use murdoku::mods::context::setting::*;
 
 fn main() {
+
+    println!("This is updated in Codespace!");
     let mut setting = Setting::init();
     //println!("{:?}\n\n", setting);
 
