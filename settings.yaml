@@ -1,0 +1,14 @@
+ages:
+  - 19th Century Victorian Era
+  - During World War 2
+  - | 
+    this will be a very long,
+    several lines age
+geolocs:
+  - London, England
+  - East Africa
+  - High in the Swiss Alps
+locs:
+  - remote train station
+  - manor estate and courtyard
+  - asylum for the criminally insane

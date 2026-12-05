@@ -30,13 +30,16 @@ pub struct PersonInfo {
     pub sex: Sex,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Setting {
-    pub historical_age: String,         // e.g. "18th Century", "During World War 2", "Now"
-    pub geographical_location: String,  // e.g. "In the Alps", "Basel, Switzerland", "Africa"
-    pub closer_location: String,        // e.g. "hotel", "sanatorium", "family house and garden"
+    pub historical_age: String,
+    pub geographical_location: String,
+    pub closer_location: String,
+    #[serde(skip)]
     ages: Vec<String>,
+    #[serde(skip)]
     geolocs: Vec<String>,
+    #[serde(skip)]
     locs: Vec<String>,
 }
 
@@ -63,10 +66,33 @@ impl Setting {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Context {
+    pub setting: Setting,
+    pub story: String,
+    pub people: HashMap<char, PersonInfo>,
+    pub rooms: HashMap<char, String>,
+    pub objects: HashMap<char, String>,
+    pub clue_texts: HashMap<char, Vec<String>>,
+}
+
+impl Context {
+    pub fn init(size: usize) -> Self {
+        Self {
+            setting: Setting::default(),
+            story: String::new(),
+            people: HashMap::with_capacity(size),
+            rooms: HashMap::with_capacity(size),
+            objects: HashMap::with_capacity(size),
+            clue_texts: HashMap::with_capacity(size),
+        }
+    }
+}
+
 fn load_settings_file() -> (Vec<String>, Vec<String>, Vec<String>) {
-    let ages: Vec<String> = vec![];
-    let geolocs: Vec<String> = vec![];
-    let locs: Vec<String> = vec![];
+    let mut ages: Vec<String> = vec![];
+    let mut geolocs: Vec<String> = vec![];
+    let mut locs: Vec<String> = vec![];
 
     let yaml_string = match load_yaml_file(input_file_path(SETTINGS_YAML)) {
         Ok(ys) => ys,
@@ -74,6 +100,28 @@ fn load_settings_file() -> (Vec<String>, Vec<String>, Vec<String>) {
             return get_default_settings();
         }
     };
+
+    println!("\n\nLoaded settings from YAML file:\n\n {}\n\n", yaml_string);
+
+    (ages, geolocs, locs) = parse_settings_yaml(yaml_string);
+
+    (ages, geolocs, locs)
+}
+
+fn parse_settings_yaml(yaml_string: String) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let raw: RawSettingsFile = match serde_yml::from_str(&yaml_string) {
+        Ok(r) => r,
+        Err(_) => {
+            println!("Failed to parse settings YAML file. Using default settings.");
+            return get_default_settings();
+        }
+    };
+
+    println!("\n\nParsed settings from YAML file:\n\n {:?}\n\n", raw);
+
+    let ages = raw.ages;
+    let geolocs = raw.geolocs;
+    let locs = raw.locs;
 
     (ages, geolocs, locs)
 }
