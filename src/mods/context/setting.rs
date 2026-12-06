@@ -3,8 +3,8 @@ use rand::seq::IndexedRandom;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use rig::schemars::JsonSchema;
-use rig_agent::extractor::ExtractorBuilder;
-use llm_client::mods::client::{get_first_working_client, ProviderClient};
+use llm_client::mods::client::*;
+use llm_client::mods::util::*;
 
 use crate::mods::common::constants::*;
 use crate::mods::common::fns::load_game::*;
@@ -349,38 +349,33 @@ pub async fn fetch_llm_theme(prompt: &str) -> Result<LlmThemePayload, String> {
         .await
         .map_err(|e| format!("LLM client error: {e}"))?;
 
-    let payload = match client {
-        ProviderClient::Ollama(ollama) => {
-            let model = ollama.completion("qwen3-coder:30b");
-            let extractor = ExtractorBuilder::<LlmThemePayload>::new(model).build();
-            extractor
-                .extract(prompt)
-                .await
-                .map_err(|e| format!("Ollama extraction failed: {e}"))?
-                .output
-        }
-        ProviderClient::OpenAi(openai) => {
-            let model = openai.completion("gpt-4.1");
-            let extractor = ExtractorBuilder::<LlmThemePayload>::new(model).build();
-            extractor
-                .extract(prompt)
-                .await
-                .map_err(|e| format!("OpenAI extraction failed: {e}"))?
-                .output
-        }
-        ProviderClient::Anthropic(anthropic) => {
-            let model = anthropic.completion("claude-sonnet-5");
-            let extractor = ExtractorBuilder::<LlmThemePayload>::new(model).build();
-            extractor
-                .extract(prompt)
-                .await
-                .map_err(|e| format!("Anthropic extraction failed: {e}"))?
-                .output
-        }
-    };
+    let agent = builder(&client)
+        .preamble(
+            "You are a creative writer and structured data generator. \
+             Respond ONLY with valid raw JSON matching the requested schema. \
+             Do not include markdown code fences (```json) or any extra commentary.",
+        )
+        .build();
 
-    Ok(payload)
+    let raw_response = agent
+        .prompt(prompt)
+        .await
+        .map_err(|e| format!("LLM prompt failed: {e}"))?;
+
+    let response_text = raw_response.to_string();
+
+    // Strip markdown ```json ... ``` fences just in case a local model adds them
+    let cleaned_json = response_text
+        .trim()
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+
+    serde_json::from_str::<LlmThemePayload>(cleaned_json)
+        .map_err(|e| format!("Failed to parse LLM JSON: {e}\nRaw output:\n{raw_response}"))
 }
+
 
 
 pub fn sanitize_payload(
