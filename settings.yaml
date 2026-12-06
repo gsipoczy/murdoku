@@ -12,3 +12,26 @@ locs:
   - remote train station
   - manor estate and courtyard
   - asylum for the criminally insane
+prompt: |
+  You are designing the narrative setting for a Murdoku logic puzzle.
+
+  Setting details:
+  - Historical age: "{age}"
+  - Geographical location: "{geo}"
+  - Specific venue / closer location: "{closer}"
+
+  Generate a short, atmospheric murder mystery introduction (3-4 sentences) fitting this exact era and location, and invent fitting names for every code below.
+
+  Strict Rules:
+  1. PEOPLE: Every character's name MUST fit the historical age and geographical location, and their first name MUST start with their uppercase key letter (e.g. 'a' -> "Albert Meyer"). Specify "sex" as either "male" or "female". Character '{victim_code}' is the MURDER VICTIM.
+  2. ROOMS / ZONES: Each room code represents a distinct area of the "{closer}" (for example: indoor rooms, corridors, gardens, terraces, courtyards, or a car park—whatever naturally fits the era and venue).
+  3. WALKABLE OBJECTS (lowercase keys: [{walkable_list}]): Floor items a person can stand ON or beside, fitting the era.
+  4. BLOCKING OBJECTS (uppercase keys: [{blocking_list}]): Solid obstacles a person cannot stand on, only beside, fitting the era.
+
+  Return ONLY valid JSON matching this schema:
+  {
+    "story": "...",
+    "people": { {people_schema} },
+    "rooms": { {rooms_schema} },
+    "objects": { {objects_schema} }
+  }
