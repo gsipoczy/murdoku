@@ -18,14 +18,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let payload = sanitize_payload(&game, raw_payload);
     game.context = Context::from_llm_payload(&game, setting, payload);
 
-    println!("=== STORY ===\n{}\n", game.context.story);
-    for (person, clues) in &game.context.clue_texts {
-        let info = &game.context.people[person];
-        println!("{} ({:?}):", info.name, info.sex);
-        for line in clues {
-            println!("  - {line}");
-        }
-    }
+    game.context.print_report();
 
     Ok(())
 }

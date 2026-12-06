@@ -145,6 +145,53 @@ impl Context {
             clue_texts,
         }
     }        
+
+    pub fn print_report(&self) {
+        println!(
+            "Setting: {}, {}, {}.\n",
+            self.setting.historical_age,
+            self.setting.geographical_location,
+            self.setting.closer_location
+        );
+
+        println!("Story:\n{}\n", self.story);
+
+        println!("People:");
+        let mut people_keys: Vec<char> = self.people.keys().copied().collect();
+        people_keys.sort_unstable();
+        for code in &people_keys {
+            let info = &self.people[code];
+            println!("    {} - {}, {:?}", code, info.name, info.sex);
+        }
+        println!();
+
+        println!("Locations:");
+        let mut room_keys: Vec<char> = self.rooms.keys().copied().collect();
+        room_keys.sort_unstable();
+        for code in room_keys {
+            println!("    {} - {}", code, self.rooms[&code]);
+        }
+        println!();
+
+        println!("Objects:");
+        let mut obj_keys: Vec<char> = self.objects.keys().copied().collect();
+        obj_keys.sort_unstable();
+        for code in obj_keys {
+            println!("    {} - {}", code, self.objects[&code]);
+        }
+        println!();
+
+        println!("Clues:");
+        for code in people_keys {
+            let info = &self.people[&code];
+            println!("{} ({:?}):", info.name, info.sex);
+            if let Some(clues) = self.clue_texts.get(&code) {
+                for line in clues {
+                    println!("  - {line}");
+                }
+            }
+        }
+    }
 }
 
 fn load_settings_file() -> (Vec<String>, Vec<String>, Vec<String>, String) {
