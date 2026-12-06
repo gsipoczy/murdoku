@@ -1,0 +1,333 @@
+use std::collections::{BTreeSet, HashMap};
+use leptos::prelude::*;
+use leptos_meta::{provide_meta_context, MetaTags, Stylesheet, Title};
+
+use crate::api::{check_solution, generate_puzzle, get_hint, PuzzleDto};
+
+pub fn shell(options: LeptosOptions) -> impl IntoView {
+    view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <AutoReload options=options.clone()/>
+                <HydrationScripts options/>
+                <MetaTags/>
+            </head>
+            <body>
+                <App/>
+            </body>
+        </html>
+    }
+}
+
+#[component]
+pub fn App() -> impl IntoView {
+    provide_meta_context();
+
+    let size = RwSignal::new(6usize);
+    let use_ai = RwSignal::new(true);
+    let loading = RwSignal::new(false);
+    let puzzle = RwSignal::new(Option::<PuzzleDto>::None);
+    let selected_person = RwSignal::new(Option::<char>::None);
+    let pencil_mode = RwSignal::new(false);
+
+    let placements = RwSignal::new(HashMap::<char, (usize, usize)>::new());
+    let notes = RwSignal::new(HashMap::<(usize, usize), BTreeSet<char>>::new());
+    let checked_clues = RwSignal::new(BTreeSet::<(char, usize)>::new());
+    let status_msg = RwSignal::new(String::new());
+
+    let on_new_game = move |_| {
+        if loading.get() {
+            return;
+        }
+        loading.set(true);
+        status_msg.set("Generating mystery & pixel sprites...".to_string());
+        let n = size.get();
+        let ai = use_ai.get();
+
+        leptos::task::spawn_local(async move {
+            match generate_puzzle(n, ai).await {
+                Ok(dto) => {
+                    let first_char = dto.people.first().map(|p| p.code);
+                    selected_person.set(first_char);
+                    placements.set(HashMap::new());
+                    notes.set(HashMap::new());
+                    checked_clues.set(BTreeSet::new());
+                    status_msg.set(String::new());
+                    puzzle.set(Some(dto));
+                }
+                Err(e) => {
+                    status_msg.set(format!("Error: {e}"));
+                }
+            }
+            loading.set(false);
+        });
+    };
+
+    let on_check = move |_| {
+        let current = placements.get();
+        leptos::task::spawn_local(async move {
+            match check_solution(current).await {
+                Ok(res) => status_msg.set(res.message),
+                Err(e) => status_msg.set(format!("Check failed: {e}")),
+            }
+        });
+    };
+
+    let on_hint = move |_| {
+        let current = placements.get();
+        leptos::task::spawn_local(async move {
+            match get_hint(current).await {
+                Ok(h) => {
+                    placements.update(|map| {
+                        map.retain(|_, &mut pos| pos != (h.row, h.col));
+                        map.insert(h.person, (h.row, h.col));
+                    });
+                    status_msg.set(format!(
+                        "Hint placed {} at row {}, col {}.",
+                        h.person.to_ascii_uppercase(),
+                        h.row + 1,
+                        h.col + 1
+                    ));
+                }
+                Err(e) => status_msg.set(format!("Hint failed: {e}")),
+            }
+        });
+    };
+
+    view! {
+        <Stylesheet id="leptos" href="/pkg/murdoku-web.css"/>
+        <Title text="Murdoku — Detective Grid Mystery"/>
+
+        <div class="container">
+            <header class="topbar">
+                <h1>"MURDOKU"</h1>
+                <div class="controls">
+                    <label>
+                        "Size: "
+                        <select on:change=move |ev| {
+                            if let Ok(v) = event_target_value(&ev).parse::<usize>() {
+                                size.set(v);
+                            }
+                        }>
+                            <option value="6" selected>"6 x 6"</option>
+                            <option value="8">"8 x 8"</option>
+                            <option value="10">"10 x 10"</option>
+                        </select>
+                    </label>
+                    <label class="checkbox">
+                        <input
+                            type="checkbox"
+                            prop:checked=move || use_ai.get()
+                            on:change=move |ev| use_ai.set(event_target_checked(&ev))
+                        />
+                        " AI Story & Sprites"
+                    </label>
+                    <button class="btn primary" on:click=on_new_game disabled=move || loading.get()>
+                        {move || if loading.get() { "Generating..." } else { "New Mystery" }}
+                    </button>
+                    <Show when=move || puzzle.get().is_some()>
+                        <button
+                            class=move || if pencil_mode.get() { "btn active" } else { "btn" }
+                            on:click=move |_| pencil_mode.update(|m| *m = !*m)
+                        >
+                            {move || if pencil_mode.get() { "Pencil: ON" } else { "Pencil: OFF" }}
+                        </button>
+                        <button class="btn" on:click=on_hint>"Hint"</button>
+                        <button class="btn success" on:click=on_check>"Check Solution"</button>
+                    </Show>
+                </div>
+            </header>
+
+            <Show when=move || !status_msg.get().is_empty()>
+                <div class="status-banner">{move || status_msg.get()}</div>
+            </Show>
+
+            {move || match puzzle.get() {
+                None => view! {
+                    <div class="welcome">
+                        <p>"Click 'New Mystery' to generate a uniquely solvable Murdoku crime scene."</p>
+                    </div>
+                }.into_any(),
+                Some(p) => {
+                    let n = p.size;
+                    let people_list = p.people.clone();
+                    let people_cards = p.people.clone();
+                    let grid_p = p.clone();
+
+                    view! {
+                        <section class="story-box">
+                            <div class="setting-tag">{p.setting_summary.clone()}</div>
+                            <p class="story-text">{p.story.clone()}</p>
+                        </section>
+
+                        <div class="suspect-bar">
+                            {people_list.into_iter().map(|person| {
+                                let code = person.code;
+                                let is_placed = move || placements.get().contains_key(&code);
+                                let is_sel = move || selected_person.get() == Some(code);
+                                view! {
+                                    <button
+                                        class=move || format!(
+                                            "suspect-chip {} {} {}",
+                                            if is_sel() { "selected" } else { "" },
+                                            if is_placed() { "placed" } else { "" },
+                                            if person.is_victim { "victim" } else { "" }
+                                        )
+                                        on:click=move |_| selected_person.set(Some(code))
+                                    >
+                                        {if !person.avatar_url.is_empty() {
+                                            view! { <img src=person.avatar_url.clone() class="pixel-sprite avatar"/> }.into_any()
+                                        } else {
+                                            view! { <span class="badge">{code.to_ascii_uppercase().to_string()}</span> }.into_any()
+                                        }}
+                                        <span class="suspect-name">{person.name.clone()}</span>
+                                        {if person.is_victim {
+                                            view! { <span class="victim-tag">"VICTIM"</span> }.into_any()
+                                        } else {
+                                            view! { <span/> }.into_any()
+                                        }}
+                                    </button>
+                                }
+                            }).collect_view()}
+                        </div>
+
+                        <main class="playfield">
+                            <div
+                                class="board-grid"
+                                style=format!("grid-template-columns: repeat({n}, 56px);")
+                            >
+                                {(0..n).flat_map(|r| (0..n).map(move |c| (r, c))).map(|(r, c)| {
+                                    let rm = grid_p.rooms[r][c];
+                                    let obj = grid_p.objects[r][c];
+                                    let blocking = obj.is_ascii_uppercase();
+                                    let room_title = grid_p.room_names.get(&rm).cloned().unwrap_or_default();
+                                    let obj_title = grid_p.object_names.get(&obj).cloned().unwrap_or_default();
+                                    let obj_img = grid_p.object_images.get(&obj).cloned();
+                                    let people_lookup = grid_p.people.clone();
+
+                                    let wall_t = if r == 0 || grid_p.rooms[r - 1][c] != rm { "wall-t" } else { "" };
+                                    let wall_b = if r + 1 == n || grid_p.rooms[r + 1][c] != rm { "wall-b" } else { "" };
+                                    let wall_l = if c == 0 || grid_p.rooms[r][c - 1] != rm { "wall-l" } else { "" };
+                                    let wall_r = if c + 1 == n || grid_p.rooms[r][c + 1] != rm { "wall-r" } else { "" };
+                                    let room_hue = ((rm as u32) * 47) % 360;
+
+                                    let on_cell_click = move |_| {
+                                        if blocking {
+                                            return;
+                                        }
+                                        let Some(sel) = selected_person.get() else { return; };
+
+                                        if pencil_mode.get() {
+                                            notes.update(|map| {
+                                                let set = map.entry((r, c)).or_default();
+                                                if !set.remove(&sel) {
+                                                    set.insert(sel);
+                                                }
+                                            });
+                                        } else {
+                                            placements.update(|map| {
+                                                if map.get(&sel) == Some(&(r, c)) {
+                                                    map.remove(&sel);
+                                                } else {
+                                                    map.retain(|_, &mut pos| pos != (r, c));
+                                                    map.insert(sel, (r, c));
+                                                }
+                                            });
+                                        }
+                                    };
+
+                                    let tooltip = if obj != '_' {
+                                        format!("{room_title} | {obj_title}")
+                                    } else {
+                                        room_title
+                                    };
+
+                                    view! {
+                                        <div
+                                            class=format!("cell {wall_t} {wall_b} {wall_l} {wall_r} {}", if blocking { "blocking" } else { "" })
+                                            style=format!("background-color: hsl({room_hue}, 24%, 20%);")
+                                            title=tooltip
+                                            on:click=on_cell_click
+                                        >
+                                            {match obj_img {
+                                                Some(url) => view! { <img src=url class="pixel-sprite obj-sprite"/> }.into_any(),
+                                                None if obj != '_' => view! { <span class="obj-letter">{obj.to_string()}</span> }.into_any(),
+                                                _ => view! { <span/> }.into_any(),
+                                            }}
+
+                                            {move || {
+                                                let placed_here = placements.get().into_iter()
+                                                    .find(|(_, pos)| *pos == (r, c))
+                                                    .map(|(ch, _)| ch);
+                                                if let Some(ch) = placed_here {
+                                                    let avatar = people_lookup.iter()
+                                                        .find(|p| p.code == ch)
+                                                        .map(|p| p.avatar_url.clone())
+                                                        .unwrap_or_default();
+                                                    if !avatar.is_empty() {
+                                                        view! { <img src=avatar class="pixel-sprite placed-avatar"/> }.into_any()
+                                                    } else {
+                                                        view! { <span class="placed-token">{ch.to_ascii_uppercase().to_string()}</span> }.into_any()
+                                                    }
+                                                } else {
+                                                    let cell_notes = notes.get().get(&(r, c)).cloned().unwrap_or_default();
+                                                    if !cell_notes.is_empty() {
+                                                        let text: String = cell_notes.iter().map(|c| c.to_ascii_uppercase()).collect();
+                                                        view! { <span class="notes">{text}</span> }.into_any()
+                                                    } else {
+                                                        view! { <span/> }.into_any()
+                                                    }
+                                                }
+                                            }}
+                                        </div>
+                                    }
+                                }).collect_view()}
+                            </div>
+
+                            <aside class="clues-panel">
+                                <h2>"Clues"</h2>
+                                {people_cards.into_iter().map(|person| {
+                                    let code = person.code;
+                                    view! {
+                                        <div class=if person.is_victim { "clue-card victim" } else { "clue-card" }>
+                                            <div class="clue-header">
+                                                <strong>{format!("{} ({})", person.name, code.to_ascii_uppercase())}</strong>
+                                                {if person.is_victim {
+                                                    view! { <span class="victim-tag">"VICTIM"</span> }.into_any()
+                                                } else {
+                                                    view! { <span/> }.into_any()
+                                                }}
+                                            </div>
+                                            <ul>
+                                                {person.clues.into_iter().enumerate().map(|(idx, line)| {
+                                                    let is_done = move || checked_clues.get().contains(&(code, idx));
+                                                    view! {
+                                                        <li
+                                                            class=move || if is_done() { "done" } else { "" }
+                                                            on:click=move |_| {
+                                                                checked_clues.update(|set| {
+                                                                    if !set.remove(&(code, idx)) {
+                                                                        set.insert((code, idx));
+                                                                    }
+                                                                });
+                                                            }
+                                                        >
+                                                            {line}
+                                                        </li>
+                                                    }
+                                                }).collect_view()}
+                                            </ul>
+                                        </div>
+                                    }
+                                }).collect_view()}
+                            </aside>
+                        </main>
+                    }.into_any()
+                }
+            }}
+        </div>
+    }
+}

@@ -1,0 +1,184 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use rand::seq::IndexedRandom;
+
+use llm_client::mods::util::generate_image_png;
+use crate::mods::context::setting::*;
+
+const OBJECTS_DIR: &str = "assets/objects";
+const PORTRAITS_DIR: &str = "assets/portraits";
+const MAX_PORTRAIT_POOL: usize = 10;
+const OBJECT_SPRITE_SIZE: u32 = 48;
+const PORTRAIT_SPRITE_SIZE: u32 = 64;
+
+/// Ensures all objects and characters in `context` have cached pixel-art PNG sprites on disk,
+/// generating missing sprites via `llm_client` and assigning their `/assets/...` URLs.
+pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool) {
+    let _ = fs::create_dir_all(OBJECTS_DIR);
+    let _ = fs::create_dir_all(format!("{PORTRAITS_DIR}/male"));
+    let _ = fs::create_dir_all(format!("{PORTRAITS_DIR}/female"));
+
+    // 1. Resolve or generate object sprites (`assets/objects/<slug>.png`)
+    let obj_entries: Vec<(char, String)> = context
+        .objects
+        .iter()
+        .map(|(&code, name)| (code, name.clone()))
+        .collect();
+
+    for (code, obj_name) in obj_entries {
+        let slug = slugify(&obj_name);
+        let file_path = Path::new(OBJECTS_DIR).join(format!("{slug}.png"));
+        let web_url = format!("/assets/objects/{slug}.png");
+
+        if !file_path.exists() && use_ai_images {
+            let is_blocking = code.is_ascii_uppercase();
+            let kind_hint = if is_blocking {
+                "solid furniture or obstacle"
+            } else {
+                "flat floor item or rug"
+            };
+            let prompt = format!(
+                "16-bit retro pixel art top-down game tile sprite of a {obj_name} ({kind_hint}), \
+                 crisp pixel edges, centered, isolated on a plain solid white background, no text"
+            );
+
+            match generate_image_png(&prompt, OBJECT_SPRITE_SIZE).await {
+                Ok(png_bytes) => {
+                    if let Err(e) = fs::write(&file_path, png_bytes) {
+                        eprintln!("Failed to save sprite {}: {e}", file_path.display());
+                    } else {
+                        println!("Generated new object sprite: {}", file_path.display());
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Skipping AI sprite for '{obj_name}': {e}");
+                }
+            }
+        }
+
+        if file_path.exists() {
+            context.object_images.insert(code, web_url);
+        }
+    }
+
+    // 2. Assign random cached portraits (generating a new one until pool reaches MAX_PORTRAIT_POOL)
+    let people_keys: Vec<char> = context.people.keys().copied().collect();
+    let age_hint = context.setting.historical_age.clone();
+
+    for code in people_keys {
+        let sex = context.people[&code].sex;
+        let sub_dir = match sex {
+            Sex::Male => "male",
+            Sex::Female => "female",
+        };
+        let folder = Path::new(PORTRAITS_DIR).join(sub_dir);
+
+        let mut existing = list_png_files(&folder);
+
+        if existing.len() < MAX_PORTRAIT_POOL && use_ai_images {
+
+            let idx = existing.len() + 1;
+            let new_file = folder.join(format!("{sub_dir}_{idx:02}.png"));
+            let sex_word = match sex {
+                Sex::Male => "man",
+                Sex::Female => "woman",
+            };
+
+            let prompt = {
+                let mut rng = rand::rng();
+                let ages = ["young adult", "middle-aged", "elderly", "in their 30s", "in their 50s"];
+                let skin_tones = ["pale skin", "warm olive skin", "medium brown skin", "deep dark skin", "freckled fair skin"];
+                let hair_styles = match sex {
+                    Sex::Male => [
+                        "short slicked black hair and a neat mustache",
+                        "balding gray hair and round spectacles",
+                        "curly dark brown hair and a full beard",
+                        "messy blond hair and clean-shaven face",
+                        "silver side-parted hair and thick eyebrows",
+                    ],
+                    Sex::Female => [
+                        "braided auburn hair and small spectacles",
+                        "short wavy black hair and pearl earrings",
+                        "tight silver bun and stern expression",
+                        "long curly dark brown hair",
+                        "blonde pinned-up hair and a high collar",
+                    ],
+                };
+                let outfits = [
+                    "wearing a dark tweed coat",
+                    "wearing a formal vest and cravat",
+                    "wearing a high-collared woolen jacket",
+                    "wearing a uniform tunic",
+                    "wearing a knitted cardigan and scarf",
+                ];
+
+                let age_desc = ages.choose(&mut rng).unwrap();
+                let skin_desc = skin_tones.choose(&mut rng).unwrap();
+                let hair_desc = hair_styles.choose(&mut rng).unwrap();
+                let outfit_desc = outfits.choose(&mut rng).unwrap();
+
+                format!(
+                    "16-bit retro pixel art character portrait bust of a {age_desc} {sex_word} from {age_hint}, \
+                     {skin_desc}, {hair_desc}, {outfit_desc}, crisp pixel edges, \
+                     solid dark slate background, no text"
+                )
+            };
+
+
+            match generate_image_png(&prompt, PORTRAIT_SPRITE_SIZE).await {
+                Ok(png_bytes) => {
+                    if fs::write(&new_file, png_bytes).is_ok() {
+                        println!("Generated new portrait sprite: {}", new_file.display());
+                        existing.push(new_file);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Skipping AI portrait generation: {e}");
+                }
+            }
+        }
+
+        if !existing.is_empty() {
+            let mut rng = rand::rng();
+            let chosen = existing.choose(&mut rng).unwrap();
+            if let Some(file_name) = chosen.file_name().and_then(|n| n.to_str()) {
+                if let Some(person) = context.people.get_mut(&code) {
+                    person.avatar_url = format!("/assets/portraits/{sub_dir}/{file_name}");
+                }
+            }
+        }
+    }
+}
+
+fn slugify(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut prev_underscore = false;
+    for ch in name.trim().chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            prev_underscore = false;
+        } else if !prev_underscore && !out.is_empty() {
+            out.push('_');
+            prev_underscore = true;
+        }
+    }
+    while out.ends_with('_') {
+        out.pop();
+    }
+    if out.is_empty() {
+        "unknown_item".to_string()
+    } else {
+        out
+    }
+}
+
+fn list_png_files(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("png"))
+        .collect()
+}

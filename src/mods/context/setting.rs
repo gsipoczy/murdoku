@@ -41,6 +41,8 @@ impl Sex {
 pub struct PersonInfo {
     pub name: String,
     pub sex: Sex,
+    #[serde(default)]
+    pub avatar_url: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -98,6 +100,8 @@ pub struct Context {
     pub people: HashMap<char, PersonInfo>,
     pub rooms: HashMap<char, String>,
     pub objects: HashMap<char, String>,
+    #[serde(default)]
+    pub object_images: HashMap<char, String>,
     pub clue_texts: HashMap<char, Vec<String>>,
 }
 
@@ -109,6 +113,7 @@ impl Context {
             people: HashMap::with_capacity(size),
             rooms: HashMap::with_capacity(size),
             objects: HashMap::with_capacity(size),
+            object_images: HashMap::new(),
             clue_texts: HashMap::with_capacity(size),
         }
     }
@@ -142,6 +147,7 @@ impl Context {
             people: payload.people,
             rooms: payload.rooms,
             objects: payload.objects,
+            object_images: HashMap::new(),
             clue_texts,
         }
     }        
@@ -435,6 +441,7 @@ pub fn sanitize_payload(
         let entry = payload.people.entry(p_char).or_insert_with(|| PersonInfo {
             name: format!("{upper}. Unknown"),
             sex: Sex::Male,
+            avatar_url: "".to_string(),
         });
         if !entry.name.trim().to_ascii_uppercase().starts_with(upper) {
             entry.name = format!("{upper}. {}", entry.name.trim());
