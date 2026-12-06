@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::env;
 use std::fs;
+use serde::Deserialize;
 use crate::mods::common::constants::*;
 use crate::mods::common::errors::*;
 use crate::mods::common::types::*;
@@ -9,6 +10,15 @@ use crate::mods::common::structs::*;
 use crate::mods::common::fns::general::*;
 use crate::mods::common::fns::parse_clue::*;
 use std::collections::HashMap;
+
+/// Helper struct matching the top-level YAML structure
+#[derive(Deserialize)]
+pub struct RawPuzzleFile {
+    pub location: HashMap<String, String>,
+    /// Option<Vec<String>> handles `cecil:` (null) as well as `cecil: []`
+    #[serde(default)]
+    pub clues: HashMap<String, Option<Vec<String>>>,
+}
 
 /// Get the path of the current program execution directory
 pub fn app_base_dir() -> PathBuf {

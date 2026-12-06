@@ -1,12 +1,18 @@
-use std::collections::{BTreeSet, HashMap};
+//use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use rand::seq::IndexedRandom;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 
-use crate::mods::common::enums::*;
-use crate::mods::common::structs::*;
 use crate::mods::common::constants::*;
 use crate::mods::common::fns::load_game::*;
+
+#[derive(Debug, Deserialize)]
+pub struct RawSettingsFile {
+    pub ages: Vec<String>,
+    pub geolocs: Vec<String>,
+    pub locs: Vec<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
