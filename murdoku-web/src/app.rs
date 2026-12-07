@@ -78,16 +78,23 @@ pub fn App() -> impl IntoView {
 
     let on_hint = move |_| {
         let current = placements.get();
+        let person_name_lookup = puzzle.get().map(|p| p.people).unwrap_or_default();
+
         leptos::task::spawn_local(async move {
             match get_hint(current).await {
                 Ok(h) => {
                     placements.update(|map| {
-                        map.retain(|_, &mut pos| pos != (h.row, h.col));
+                        map.retain(|_, pos| *pos != (h.row, h.col));
                         map.insert(h.person, (h.row, h.col));
                     });
+                    let full_name = person_name_lookup
+                        .iter()
+                        .find(|p| p.code == h.person)
+                        .map(|p| format!("{} ({})", p.name, h.person.to_ascii_uppercase()))
+                        .unwrap_or_else(|| h.person.to_ascii_uppercase().to_string());
+
                     status_msg.set(format!(
-                        "Hint placed {} at row {}, col {}.",
-                        h.person.to_ascii_uppercase(),
+                        "Hint: placed {full_name} at row {}, col {}.",
                         h.row + 1,
                         h.col + 1
                     ));
@@ -96,6 +103,7 @@ pub fn App() -> impl IntoView {
             }
         });
     };
+
 
     view! {
         <Stylesheet id="leptos" href="/pkg/murdoku-web.css"/>
@@ -218,6 +226,23 @@ pub fn App() -> impl IntoView {
                                         if blocking {
                                             return;
                                         }
+
+                                        // 1. If someone is already standing on this cell:
+                                        //    - Clicking them removes them!
+                                        let existing_person = placements
+                                            .get()
+                                            .into_iter()
+                                            .find(|(_, pos)| *pos == (r, c))
+                                            .map(|(ch, _)| ch);
+
+                                        if let Some(ch) = existing_person {
+                                            placements.update(|map| {
+                                                map.remove(&ch);
+                                            });
+                                            return;
+                                        }
+
+                                        // 2. Otherwise, place selected suspect (or toggle pencil note)
                                         let Some(sel) = selected_person.get() else { return; };
 
                                         if pencil_mode.get() {
@@ -229,15 +254,21 @@ pub fn App() -> impl IntoView {
                                             });
                                         } else {
                                             placements.update(|map| {
-                                                if map.get(&sel) == Some(&(r, c)) {
-                                                    map.remove(&sel);
-                                                } else {
-                                                    map.retain(|_, &mut pos| pos != (r, c));
-                                                    map.insert(sel, (r, c));
-                                                }
+                                                map.insert(sel, (r, c));
                                             });
                                         }
                                     };
+
+                                    let on_cell_right_click = move |ev: leptos::ev::MouseEvent| {
+                                        ev.prevent_default();
+                                        placements.update(|map| {
+                                            map.retain(|_, pos| *pos != (r, c));
+                                        });
+                                        notes.update(|map| {
+                                            map.remove(&(r, c));
+                                        });
+                                    };
+
 
                                     let tooltip = if obj != '_' {
                                         format!("{room_title} | {obj_title}")
@@ -251,6 +282,7 @@ pub fn App() -> impl IntoView {
                                             style=format!("background-color: hsl({room_hue}, 24%, 20%);")
                                             title=tooltip
                                             on:click=on_cell_click
+                                            on:contextmenu=on_cell_right_click
                                         >
                                             {match obj_img {
                                                 Some(url) => view! { <img src=url class="pixel-sprite obj-sprite"/> }.into_any(),

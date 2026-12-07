@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use rand::seq::IndexedRandom;
+use rand::seq::SliceRandom;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use rig::schemars::JsonSchema;
@@ -276,11 +277,19 @@ pub fn build_theme_prompt(game: &Game, setting: &Setting) -> String {
             .collect::<Vec<_>>()
             .join(", ");
 
+    // Pre-assign ~50% male and ~50% female randomly so every cast is balanced
+    let mut rng = rand::rng();
+    let mut genders: Vec<&str> = (0..people_codes.len())
+        .map(|i| if i % 2 == 0 { "male" } else { "female" })
+        .collect();
+    genders.shuffle(&mut rng);
+
     let people_schema = people_codes
-            .iter()
-            .map(|c| format!("\"{c}\": {{ \"name\": \"\", \"sex\": \"male\" }}"))
-            .collect::<Vec<_>>()
-            .join(", ");
+        .iter()
+        .zip(genders.iter())
+        .map(|(c, sex)| format!("\"{c}\": {{ \"name\": \"\", \"sex\": \"{sex}\" }}"))
+        .collect::<Vec<_>>()
+        .join(", ");
 
     let rooms_schema = room_codes
             .iter()

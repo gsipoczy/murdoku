@@ -534,8 +534,9 @@ fn generate_objects<R: Rng>(
     rng: &mut R,
 ) -> Table {
     let mut objects = [['_'; MAX_SIZE]; MAX_SIZE];
+    let max_per_object = (n / 3).max(1);
+    let mut counts: std::collections::HashMap<char, usize> = std::collections::HashMap::new();
 
-    // Decide how many distinct object types to scatter (roughly n/2 walkable, n/2 blocking)
     let num_walkable = (n / 2).clamp(1, 10);
     let num_blocking = (n / 2).clamp(1, 10);
 
@@ -547,10 +548,18 @@ fn generate_objects<R: Rng>(
     blocking_chars.shuffle(rng);
     blocking_chars.truncate(num_blocking);
 
-    // 1. Place walkable objects under ~40% of people so `On(...)` clues are available
+    // 1. Place walkable objects under ~40% of people (respecting max_per_object)
     for &(r, c) in placements {
         if rng.random_bool(0.4) {
-            objects[r][c] = *walkable_chars.choose(rng).unwrap();
+            let available: Vec<char> = walkable_chars
+                .iter()
+                .copied()
+                .filter(|ch| counts.get(ch).copied().unwrap_or(0) < max_per_object)
+                .collect();
+            if let Some(&chosen) = available.choose(rng) {
+                objects[r][c] = chosen;
+                *counts.entry(chosen).or_insert(0) += 1;
+            }
         }
     }
 
@@ -561,10 +570,19 @@ fn generate_objects<R: Rng>(
                 continue;
             }
             if rng.random_bool(0.18) {
-                if rng.random_bool(0.55) {
-                    objects[r][c] = *blocking_chars.choose(rng).unwrap();
+                let pool = if rng.random_bool(0.55) {
+                    &blocking_chars
                 } else {
-                    objects[r][c] = *walkable_chars.choose(rng).unwrap();
+                    &walkable_chars
+                };
+                let available: Vec<char> = pool
+                    .iter()
+                    .copied()
+                    .filter(|ch| counts.get(ch).copied().unwrap_or(0) < max_per_object)
+                    .collect();
+                if let Some(&chosen) = available.choose(rng) {
+                    objects[r][c] = chosen;
+                    *counts.entry(chosen).or_insert(0) += 1;
                 }
             }
         }
@@ -572,3 +590,4 @@ fn generate_objects<R: Rng>(
 
     objects
 }
+
