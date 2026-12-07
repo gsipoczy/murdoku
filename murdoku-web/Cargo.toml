@@ -7,6 +7,7 @@ edition = "2024"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+llm_client = { path = "../../llm_client", optional = true }
 leptos = { version = "0.7" }
 leptos_meta = { version = "0.7" }
 leptos_axum = { version = "0.7", optional = true }
@@ -34,6 +35,7 @@ ssr = [
     "dep:tower-http",
     "dep:rand",
     "dep:murdoku",
+    "dep:llm_client",
 ]
 
 [package.metadata.leptos]

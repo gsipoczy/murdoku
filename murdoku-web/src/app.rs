@@ -65,6 +65,9 @@ pub fn App() -> impl IntoView {
     let checked_clues = RwSignal::new(BTreeSet::<(char, usize)>::new());
     let status_msg = RwSignal::new(String::new());
     let llm_warnings = RwSignal::new(Vec::<String>::new());
+    let reuse_objects = RwSignal::new(true);
+
+
 
     let on_new_game = move |_| {
         if loading.get() {
@@ -80,9 +83,10 @@ pub fn App() -> impl IntoView {
         let loc = selected_loc.get();
         let text_choice = selected_text_model.get();
         let image_choice = selected_image_model.get();
+        let reuse = reuse_objects.get();
 
         leptos::task::spawn_local(async move {
-            match generate_puzzle(n, era, geo, loc, text_choice, image_choice).await {
+            match generate_puzzle(n, era, geo, loc, text_choice, image_choice, reuse).await {
                 Ok(dto) => {
                     let first_char = dto.people.first().map(|p| p.code);
                     selected_person.set(first_char);
@@ -151,6 +155,14 @@ pub fn App() -> impl IntoView {
                     <button class="btn primary" on:click=on_new_game disabled=move || loading.get()>
                         {move || if loading.get() { "Generating..." } else { "New Mystery" }}
                     </button>
+                    <label class="checkbox-label">
+                        <input
+                            type="checkbox"
+                            prop:checked=move || reuse_objects.get()
+                            on:change=move |ev| reuse_objects.set(event_target_checked(&ev))
+                        />
+                        " Reuse object images if possible"
+                    </label>
                     <Show when=move || puzzle.get().is_some()>
                         <button
                             class=move || if pencil_mode.get() { "btn active" } else { "btn" }
@@ -164,97 +176,99 @@ pub fn App() -> impl IntoView {
                 </div>
             </header>
 
-            <section class="setup-panel">
-                {move || match setup_res.get() {
-                    None => view! { <div class="setup-loading">"Discovering settings & available AI models..."</div> }.into_any(),
-                    Some(Err(e)) => view! { <div class="setup-loading">{format!("Failed to load setup options: {e}")}</div> }.into_any(),
-                    Some(Ok(opts)) => {
-                        let eras = opts.eras.clone();
-                        let geo_locs = opts.geo_locs.clone();
-                        let closer_locs = opts.closer_locs.clone();
-                        let text_models = opts.text_models.clone();
-                        let image_models = opts.image_models.clone();
+            <Suspense fallback=move || view! { <div class="setup-panel">"Loading available AI models & settings..."</div> }>
+                <section class="setup-panel">
+                    {move || match setup_res.get() {
+                        None => view! { <div class="setup-loading">"Discovering settings & available AI models..."</div> }.into_any(),
+                        Some(Err(e)) => view! { <div class="setup-loading">{format!("Failed to load setup options: {e}")}</div> }.into_any(),
+                        Some(Ok(opts)) => {
+                            let eras = opts.eras.clone();
+                            let geo_locs = opts.geo_locs.clone();
+                            let closer_locs = opts.closer_locs.clone();
+                            let text_models = opts.text_models.clone();
+                            let image_models = opts.image_models.clone();
 
-                        view! {
-                            <div class="setup-grid">
-                                <div class="field-group">
-                                    <label>"Era"</label>
-                                    <select on:change=move |ev| selected_era.set(event_target_value(&ev))>
-                                        <option value="">"🎲 Random Era"</option>
-                                        {eras.into_iter().map(|e| {
-                                            let val = e.clone();
-                                            view! { <option value=val>{e}</option> }
-                                        }).collect_view()}
-                                    </select>
-                                </div>
+                            view! {
+                                <div class="setup-grid">
+                                    <div class="field-group">
+                                        <label>"Era"</label>
+                                        <select on:change=move |ev| selected_era.set(event_target_value(&ev))>
+                                            <option value="">"🎲 Random Era"</option>
+                                            {eras.into_iter().map(|e| {
+                                                let val = e.clone();
+                                                view! { <option value=val>{e}</option> }
+                                            }).collect_view()}
+                                        </select>
+                                    </div>
 
-                                <div class="field-group">
-                                    <label>"Geographical Location"</label>
-                                    <select on:change=move |ev| selected_geo.set(event_target_value(&ev))>
-                                        <option value="">"🎲 Random Location"</option>
-                                        {geo_locs.into_iter().map(|g| {
-                                            let val = g.clone();
-                                            view! { <option value=val>{g}</option> }
-                                        }).collect_view()}
-                                    </select>
-                                </div>
+                                    <div class="field-group">
+                                        <label>"Geographical Location"</label>
+                                        <select on:change=move |ev| selected_geo.set(event_target_value(&ev))>
+                                            <option value="">"🎲 Random Location"</option>
+                                            {geo_locs.into_iter().map(|g| {
+                                                let val = g.clone();
+                                                view! { <option value=val>{g}</option> }
+                                            }).collect_view()}
+                                        </select>
+                                    </div>
 
-                                <div class="field-group">
-                                    <label>"Closer Location"</label>
-                                    <select on:change=move |ev| selected_loc.set(event_target_value(&ev))>
-                                        <option value="">"🎲 Random Venue"</option>
-                                        {closer_locs.into_iter().map(|l| {
-                                            let val = l.clone();
-                                            view! { <option value=val>{l}</option> }
-                                        }).collect_view()}
-                                    </select>
-                                </div>
+                                    <div class="field-group">
+                                        <label>"Closer Location"</label>
+                                        <select on:change=move |ev| selected_loc.set(event_target_value(&ev))>
+                                            <option value="">"🎲 Random Venue"</option>
+                                            {closer_locs.into_iter().map(|l| {
+                                                let val = l.clone();
+                                                view! { <option value=val>{l}</option> }
+                                            }).collect_view()}
+                                        </select>
+                                    </div>
 
-                                <div class="field-group">
-                                    <label>"Story and Characters by"</label>
-                                    <select
-                                        prop:value=move || selected_text_model.get()
-                                        on:change=move |ev| selected_text_model.set(event_target_value(&ev))
-                                    >
-                                        {text_models.into_iter().map(|m| {
-                                            view! { <option value=m.value>{m.label}</option> }
-                                        }).collect_view()}
-                                        <option value="none">"None (Generic Fallback Names)"</option>
-                                    </select>
-                                </div>
+                                    <div class="field-group">
+                                        <label>"Story and Characters by"</label>
+                                        <select
+                                            prop:value=move || selected_text_model.get()
+                                            on:change=move |ev| selected_text_model.set(event_target_value(&ev))
+                                        >
+                                            {text_models.into_iter().map(|m| {
+                                                view! { <option value=m.value>{m.label}</option> }
+                                            }).collect_view()}
+                                            <option value="none">"None (Generic Fallback Names)"</option>
+                                        </select>
+                                    </div>
 
-                                <div class="field-group">
-                                    <label>"Illustration by"</label>
-                                    <select
-                                        prop:value=move || selected_image_model.get()
-                                        on:change=move |ev| selected_image_model.set(event_target_value(&ev))
-                                    >
-                                        {image_models.into_iter().map(|m| {
-                                            view! { <option value=m.value>{m.label}</option> }
-                                        }).collect_view()}
-                                        <option value="none">"None (Cached / Letters Only)"</option>
-                                    </select>
-                                </div>
+                                    <div class="field-group">
+                                        <label>"Illustration by"</label>
+                                        <select
+                                            prop:value=move || selected_image_model.get()
+                                            on:change=move |ev| selected_image_model.set(event_target_value(&ev))
+                                        >
+                                            {image_models.into_iter().map(|m| {
+                                                view! { <option value=m.value>{m.label}</option> }
+                                            }).collect_view()}
+                                            <option value="none">"None (Cached / Letters Only)"</option>
+                                        </select>
+                                    </div>
 
-                                <div class="field-group">
-                                    <label>"Game size"</label>
-                                    <select on:change=move |ev| {
-                                        if let Ok(v) = event_target_value(&ev).parse::<usize>() {
-                                            size.set(v);
-                                        }
-                                    }>
-                                        <option value="4">"4 x 4 (Quick)"</option>
-                                        <option value="6" selected>"6 x 6 (Standard)"</option>
-                                        <option value="8">"8 x 8 (Challenging)"</option>
-                                        <option value="10">"10 x 10 (Expert)"</option>
-                                        <option value="12">"12 x 12 (Master)"</option>
-                                    </select>
+                                    <div class="field-group">
+                                        <label>"Game size"</label>
+                                        <select on:change=move |ev| {
+                                            if let Ok(v) = event_target_value(&ev).parse::<usize>() {
+                                                size.set(v);
+                                            }
+                                        }>
+                                            <option value="4">"4 x 4 (Quick)"</option>
+                                            <option value="6" selected>"6 x 6 (Standard)"</option>
+                                            <option value="8">"8 x 8 (Challenging)"</option>
+                                            <option value="10">"10 x 10 (Expert)"</option>
+                                            <option value="12">"12 x 12 (Master)"</option>
+                                        </select>
+                                    </div>
                                 </div>
-                            </div>
-                        }.into_any()
-                    }
-                }}
-            </section>
+                            }.into_any()
+                        }
+                    }}
+                </section>
+            </Suspense>
 
             <Show when=move || !llm_warnings.get().is_empty()>
                 <div class="modal-backdrop">

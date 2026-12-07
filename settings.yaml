@@ -1,17 +1,35 @@
 ages:
   - 19th Century Victorian Era
   - During World War 2
-  - | 
-    this will be a very long,
-    several lines age
+  - 1920s Prohibition Era
+  - 1980s Cold War Era
+  - 1960s Swinging London
+  - 1700s Age of Enlightenment
+  - 1500s Renaissance Italy
+  - Modern Day
 geolocs:
   - London, England
   - East Africa
   - High in the Swiss Alps
+  - New York City, USA
+  - Tokyo, Japan
+  - Paris, France
+  - Venice, Italy
+  - Sydney, Australia
+  - remote Scottish Highlands
+  - remote desert in Arizona, USA
+  - remote island in the Caribbean
 locs:
   - remote train station
   - manor estate and courtyard
   - asylum for the criminally insane
+  - abandoned lighthouse
+  - luxury cruise ship
+  - underground speakeasy
+  - remote desert research facility
+  - remote mountain monastery
+  - remote island resort
+  - remote desert ghost town
 prompt: |
   You are designing the narrative setting for a Murdoku logic puzzle.
 
@@ -27,6 +45,8 @@ prompt: |
   2. ROOMS / ZONES: Each room code represents a distinct area of the "{closer}" (for example: indoor rooms, corridors, gardens, terraces, courtyards, or a car park—whatever naturally fits the era and venue).
   3. WALKABLE OBJECTS (lowercase keys: [{walkable_list}]): Floor items a person can stand ON or beside, fitting the era.
   4. BLOCKING OBJECTS (uppercase keys: [{blocking_list}]): Solid obstacles a person cannot stand on, only beside, fitting the era.
+  5. REUSE EXISTING OBJECTS: Prefer choosing object names from this already-available library whenever they fit the setting: [{cached_objects}]. Only invent a new object name if none of these fit.
+
 
   Return ONLY valid JSON matching this schema:
   {

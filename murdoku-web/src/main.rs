@@ -11,6 +11,9 @@ async fn main() {
     use murdoku_web::app::{shell, App};
     use murdoku_web::state::ServerState;
 
+    use axum::routing::post;
+    use leptos_axum::handle_server_fns_with_context;
+
     // Load settings.yaml from parent `murdoku/` directory (or current dir)
     let settings_template = Setting::init();
 
@@ -19,6 +22,9 @@ async fn main() {
         current_game: None,
         current_solution: None,
     }));
+
+    let shared_state_ssr = server_state.clone();
+    let shared_state_api = server_state.clone();
 
     let conf = get_configuration(None).unwrap();
     let addr = conf.leptos_options.site_addr;
@@ -29,6 +35,16 @@ async fn main() {
     let app = Router::new()
         // Serve cached pixel-art sprites from `../assets` (or `./assets`)
         .nest_service("/assets", ServeDir::new("assets"))
+        .route(
+            "/api/*fn_name",
+            post(move |req| {
+                let st = shared_state_api.clone();
+                handle_server_fns_with_context(
+                    move || provide_context(st.clone()),
+                    req,
+                )
+            }),
+        )
         .leptos_routes_with_context(
             &leptos_options,
             routes,

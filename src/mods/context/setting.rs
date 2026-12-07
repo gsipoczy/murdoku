@@ -260,7 +260,7 @@ fn parse_settings_yaml(yaml_string: String) -> (Vec<String>, Vec<String>, Vec<St
     (ages, geolocs, locs, prompt)
 }
 
-pub fn build_theme_prompt(game: &Game, setting: &Setting) -> String {
+pub fn build_theme_prompt(game: &Game, setting: &Setting, reuse_objects: bool) -> String {
     let n = game.size;
     let rooms = &game.maps["rooms"];
     let objects = &game.maps["objects"];
@@ -332,6 +332,14 @@ pub fn build_theme_prompt(game: &Game, setting: &Setting) -> String {
             .collect::<Vec<_>>()
             .join(", ");
 
+    let cached_hint = if reuse_objects {
+        let cached = crate::mods::context::assets::get_cached_object_names();
+        if cached.is_empty() { "none yet".to_string() } else { cached }
+    } else {
+        "none yet".to_string()
+    };
+
+
     let formatted_prompt = setting
         .prompt
         .replace("{age}", &setting.historical_age)
@@ -342,7 +350,8 @@ pub fn build_theme_prompt(game: &Game, setting: &Setting) -> String {
         .replace("{blocking_list}", &blocking_list)
         .replace("{people_schema}", &people_schema)
         .replace("{rooms_schema}", &rooms_schema)
-        .replace("{objects_schema}", &objects_schema);
+        .replace("{objects_schema}", &objects_schema)
+        .replace("{cached_objects}", &cached_hint);
 
     
 

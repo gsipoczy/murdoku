@@ -102,14 +102,15 @@ pub async fn generate_puzzle(
     closer_loc: String,
     text_choice: String,
     image_choice: String,
+    reuse_objects: bool,
 ) -> Result<PuzzleDto, ServerFnError> {
     use std::sync::{Arc, Mutex};
     use murdoku::mods::common::enums::Clue;
-    use murdoku::mods::common::structs::Context;
+    use murdoku::mods::context::setting::Context;
     use murdoku::mods::context::assets::populate_context_sprites;
     use murdoku::mods::context::setting::{build_theme_prompt, fetch_llm_theme, sanitize_payload};
-    use murdoku::mods::generator::GeneratedBoard;
-    use murdoku::mods::solver::Solver;
+    use murdoku::mods::creator::creator::GeneratedBoard;
+    use murdoku::mods::solver::solver::Solver;
     use crate::state::ServerState;
 
     let state = expect_context::<Arc<Mutex<ServerState>>>();
@@ -130,14 +131,22 @@ pub async fn generate_puzzle(
         (g, sol, set)
     };
 
+    let mut warnings = Vec::new();
+
     // Parse "provider::model" for text generation
     if let Some((provider, model)) = text_choice.split_once("::") {
-        let prompt = build_theme_prompt(&game, &setting);
-        if let Ok(raw) = fetch_llm_theme(&prompt, provider, model).await {
-            let payload = sanitize_payload(&game, raw);
-            game.context = Context::from_llm_payload(&game, setting, payload);
-        } else {
-            game.context = crate::state::fallback_context(&game, setting);
+        let prompt = build_theme_prompt(&game, &setting, reuse_objects);
+        match fetch_llm_theme(&prompt, provider, model).await {
+            Ok(raw) => {
+                let payload = sanitize_payload(&game, raw);
+                game.context = Context::from_llm_payload(&game, setting, payload);
+            }
+            Err(e) => {
+                warnings.push(format!(
+                    "Story model '{provider} / {model}' failed ({e}). Loaded fallback names—please pick another model or retry."
+                ));
+                game.context = crate::state::fallback_context(&game, setting);
+            }
         }
     } else {
         game.context = crate::state::fallback_context(&game, setting);
@@ -145,7 +154,8 @@ pub async fn generate_puzzle(
 
     // Parse "provider::model" for image generation (still uses cached sprites if "none")
     let img_pair = image_choice.split_once("::");
-    populate_context_sprites(&mut game.context, img_pair).await;
+    let img_warnings = populate_context_sprites(&mut game.context, img_pair).await;
+    warnings.extend(img_warnings);
 
     let mut rooms = vec![vec!['_'; n]; n];
     let mut objects = vec![vec!['_'; n]; n];
@@ -189,36 +199,12 @@ pub async fn generate_puzzle(
         ),
         story: game.context.story.clone(),
         people,
+        warnings,
     };
 
     let mut guard = state.lock().unwrap();
     guard.current_game = Some(game);
     guard.current_solution = Some(solution);
-
-        let mut warnings = Vec::new();
-
-    if let Some((provider, model)) = text_choice.split_once("::") {
-        let prompt = build_theme_prompt(&game, &setting);
-        match fetch_llm_theme(&prompt, provider, model).await {
-            Ok(raw) => {
-                let payload = sanitize_payload(&game, raw);
-                game.context = Context::from_llm_payload(&game, setting, payload);
-            }
-            Err(e) => {
-                warnings.push(format!(
-                    "Story model '{provider} / {model}' failed ({e}). Loaded fallback names—please pick another model or retry."
-                ));
-                game.context = crate::state::fallback_context(&game, setting);
-            }
-        }
-    } else {
-        game.context = crate::state::fallback_context(&game, setting);
-    }
-
-    let img_pair = image_choice.split_once("::");
-    let img_warnings = populate_context_sprites(&mut game.context, img_pair).await;
-    warnings.extend(img_warnings);
-
 
     Ok(dto)
 }
