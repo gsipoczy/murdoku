@@ -92,6 +92,35 @@ impl Setting {
         self.closer_location = (*self.locs.choose(rng).unwrap()).to_string();
 
     }
+
+        /// Returns the loaded lists of eras, geographical locations, and closer locations.
+    pub fn get_presets(&self) -> (Vec<String>, Vec<String>, Vec<String>) {
+        (self.ages.clone(), self.geolocs.clone(), self.locs.clone())
+    }
+
+    /// Builds a `Setting` using explicit choices where provided, falling back to random presets.
+    pub fn build_custom_setting<R: Rng>(
+        &self,
+        era: Option<&str>,
+        geo: Option<&str>,
+        loc: Option<&str>,
+        rng: &mut R,
+    ) -> Setting {
+        let mut chosen = self.clone();
+        chosen.random_preset(rng);
+
+        if let Some(e) = era.filter(|s| !s.trim().is_empty()) {
+            chosen.historical_age = e.to_string();
+        }
+        if let Some(g) = geo.filter(|s| !s.trim().is_empty()) {
+            chosen.geographical_location = g.to_string();
+        }
+        if let Some(l) = loc.filter(|s| !s.trim().is_empty()) {
+            chosen.closer_location = l.to_string();
+        }
+        chosen
+    }
+
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -406,16 +435,28 @@ fn render_clue_sentence(
     }
 }
 
-pub async fn fetch_llm_theme(prompt: &str) -> Result<LlmThemePayload, String> {
-    let client = get_first_working_client()
+pub async fn fetch_llm_theme(
+    prompt: &str,
+    provider: &str,
+    model: &str,
+) -> Result<LlmThemePayload, String> {
+
+
+    let agent = build_text_agent(provider, model)
         .await
-        .map_err(|e| format!("LLM client error: {e}"))?;
+        .map_err(|e| format!("LLM client error: {e}"))?
+        .preamble(
+            "You are a creative writer and structured data generator. \
+            Respond ONLY with valid raw JSON matching the requested schema. \
+            Do not include markdown code fences (```json) or any extra commentary.",
+        )
+        .build();
 
     let agent = builder(&client)
         .preamble(
             "You are a creative writer and structured data generator. \
-             Respond ONLY with valid raw JSON matching the requested schema. \
-             Do not include markdown code fences (```json) or any extra commentary.",
+            Respond ONLY with valid raw JSON matching the requested schema. \
+            Do not include markdown code fences (```json) or any extra commentary.",
         )
         .build();
 
