@@ -4,7 +4,6 @@ use rand::seq::SliceRandom;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use rig::schemars::JsonSchema;
-use llm_client::mods::client::*;
 use llm_client::mods::util::*;
 
 use crate::mods::common::constants::*;
@@ -452,22 +451,12 @@ pub async fn fetch_llm_theme(
         )
         .build();
 
-    let agent = builder(&client)
-        .preamble(
-            "You are a creative writer and structured data generator. \
-            Respond ONLY with valid raw JSON matching the requested schema. \
-            Do not include markdown code fences (```json) or any extra commentary.",
-        )
-        .build();
-
     let raw_response = agent
         .prompt(prompt)
         .await
         .map_err(|e| format!("LLM prompt failed: {e}"))?;
 
     let response_text = raw_response.to_string();
-
-    // Strip markdown ```json ... ``` fences just in case a local model adds them
     let cleaned_json = response_text
         .trim()
         .trim_start_matches("```json")
@@ -476,8 +465,9 @@ pub async fn fetch_llm_theme(
         .trim();
 
     serde_json::from_str::<LlmThemePayload>(cleaned_json)
-        .map_err(|e| format!("Failed to parse LLM JSON: {e}\nRaw output:\n{raw_response}"))
+        .map_err(|e| format!("Failed to parse LLM JSON: {e}\nRaw output:\n{response_text}"))
 }
+
 
 
 

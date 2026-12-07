@@ -3,6 +3,21 @@ use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelOptionDto {
+    pub value: String, // e.g. "ollama::qwen3-coder:30b"
+    pub label: String, // e.g. "ollama / qwen3-coder:30b"
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetupOptionsDto {
+    pub eras: Vec<String>,
+    pub geo_locs: Vec<String>,
+    pub closer_locs: Vec<String>,
+    pub text_models: Vec<ModelOptionDto>,
+    pub image_models: Vec<ModelOptionDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonDto {
     pub code: char,
     pub name: String,
@@ -23,6 +38,7 @@ pub struct PuzzleDto {
     pub setting_summary: String,
     pub story: String,
     pub people: Vec<PersonDto>,
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,15 +57,59 @@ pub struct HintDto {
     pub col: usize,
 }
 
-#[server(GeneratePuzzle, "/api")]
-pub async fn generate_puzzle(size: usize, use_ai: bool) -> Result<PuzzleDto, ServerFnError> {
+#[server(GetSetupOptions, "/api")]
+pub async fn get_setup_options() -> Result<SetupOptionsDto, ServerFnError> {
     use std::sync::{Arc, Mutex};
+    use llm_client::mods::client::get_available_models;
+    use crate::state::ServerState;
+
+    let state = expect_context::<Arc<Mutex<ServerState>>>();
+    let (eras, geo_locs, closer_locs) = state.lock().unwrap().settings_template.get_presets();
+
+    let available = get_available_models().await;
+    let mut text_models = Vec::new();
+    let mut image_models = Vec::new();
+
+    for (provider, models) in available {
+        for m in models.text {
+            text_models.push(ModelOptionDto {
+                value: format!("{provider}::{m}"),
+                label: format!("{provider} / {m}"),
+            });
+        }
+        for m in models.images {
+            image_models.push(ModelOptionDto {
+                value: format!("{provider}::{m}"),
+                label: format!("{provider} / {m}"),
+            });
+        }
+    }
+
+    Ok(SetupOptionsDto {
+        eras,
+        geo_locs,
+        closer_locs,
+        text_models,
+        image_models,
+    })
+}
+
+#[server(GeneratePuzzle, "/api")]
+pub async fn generate_puzzle(
+    size: usize,
+    era: String,
+    geo_loc: String,
+    closer_loc: String,
+    text_choice: String,
+    image_choice: String,
+) -> Result<PuzzleDto, ServerFnError> {
+    use std::sync::{Arc, Mutex};
+    use murdoku::mods::common::enums::Clue;
+    use murdoku::mods::common::structs::Context;
     use murdoku::mods::context::assets::populate_context_sprites;
-    use murdoku::mods::common::enums::*;
-    use murdoku::mods::common::structs::*;
-    use murdoku::mods::context::setting::*;
-    use murdoku::mods::creator::creator::GeneratedBoard;
-    use murdoku::mods::solver::solver::Solver;
+    use murdoku::mods::context::setting::{build_theme_prompt, fetch_llm_theme, sanitize_payload};
+    use murdoku::mods::generator::GeneratedBoard;
+    use murdoku::mods::solver::Solver;
     use crate::state::ServerState;
 
     let state = expect_context::<Arc<Mutex<ServerState>>>();
@@ -61,24 +121,31 @@ pub async fn generate_puzzle(size: usize, use_ai: bool) -> Result<PuzzleDto, Ser
             .map_err(|e| ServerFnError::new(e))?;
         let solver = Solver::new(&g).map_err(|e| ServerFnError::new(e))?;
         let sol = solver.solve().ok_or_else(|| ServerFnError::new("Solver failed"))?;
-        let mut set = state.lock().unwrap().settings_template.clone();
-        set.random_preset(&mut rng);
+        let set = state.lock().unwrap().settings_template.build_custom_setting(
+            Some(&era),
+            Some(&geo_loc),
+            Some(&closer_loc),
+            &mut rng,
+        );
         (g, sol, set)
     };
 
-    if use_ai {
+    // Parse "provider::model" for text generation
+    if let Some((provider, model)) = text_choice.split_once("::") {
         let prompt = build_theme_prompt(&game, &setting);
-        if let Ok(raw) = fetch_llm_theme(&prompt).await {
+        if let Ok(raw) = fetch_llm_theme(&prompt, provider, model).await {
             let payload = sanitize_payload(&game, raw);
             game.context = Context::from_llm_payload(&game, setting, payload);
         } else {
             game.context = crate::state::fallback_context(&game, setting);
         }
-        populate_context_sprites(&mut game.context, true).await;
     } else {
         game.context = crate::state::fallback_context(&game, setting);
-        populate_context_sprites(&mut game.context, false).await;
     }
+
+    // Parse "provider::model" for image generation (still uses cached sprites if "none")
+    let img_pair = image_choice.split_once("::");
+    populate_context_sprites(&mut game.context, img_pair).await;
 
     let mut rooms = vec![vec!['_'; n]; n];
     let mut objects = vec![vec!['_'; n]; n];
@@ -127,6 +194,31 @@ pub async fn generate_puzzle(size: usize, use_ai: bool) -> Result<PuzzleDto, Ser
     let mut guard = state.lock().unwrap();
     guard.current_game = Some(game);
     guard.current_solution = Some(solution);
+
+        let mut warnings = Vec::new();
+
+    if let Some((provider, model)) = text_choice.split_once("::") {
+        let prompt = build_theme_prompt(&game, &setting);
+        match fetch_llm_theme(&prompt, provider, model).await {
+            Ok(raw) => {
+                let payload = sanitize_payload(&game, raw);
+                game.context = Context::from_llm_payload(&game, setting, payload);
+            }
+            Err(e) => {
+                warnings.push(format!(
+                    "Story model '{provider} / {model}' failed ({e}). Loaded fallback names—please pick another model or retry."
+                ));
+                game.context = crate::state::fallback_context(&game, setting);
+            }
+        }
+    } else {
+        game.context = crate::state::fallback_context(&game, setting);
+    }
+
+    let img_pair = image_choice.split_once("::");
+    let img_warnings = populate_context_sprites(&mut game.context, img_pair).await;
+    warnings.extend(img_warnings);
+
 
     Ok(dto)
 }

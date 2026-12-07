@@ -2,7 +2,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use rand::seq::IndexedRandom;
 
-use llm_client::mods::util::generate_image_png;
 use crate::mods::context::setting::*;
 
 const OBJECTS_DIR: &str = "assets/objects";
@@ -13,10 +12,14 @@ const PORTRAIT_SPRITE_SIZE: u32 = 64;
 
 /// Ensures all objects and characters in `context` have cached pixel-art PNG sprites on disk,
 /// generating missing sprites via `llm_client` and assigning their `/assets/...` URLs.
-pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool) {
+pub async fn populate_context_sprites(
+    context: &mut Context,
+    image_model: Option<(&str, &str)>,
+) -> Vec<String> {
     let _ = fs::create_dir_all(OBJECTS_DIR);
     let _ = fs::create_dir_all(format!("{PORTRAITS_DIR}/male"));
     let _ = fs::create_dir_all(format!("{PORTRAITS_DIR}/female"));
+    let mut warnings = Vec::new();
 
     // 1. Resolve or generate object sprites (`assets/objects/<slug>.png`)
     let obj_entries: Vec<(char, String)> = context
@@ -30,7 +33,7 @@ pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool
         let file_path = Path::new(OBJECTS_DIR).join(format!("{slug}.png"));
         let web_url = format!("/assets/objects/{slug}.png");
 
-        if !file_path.exists() && use_ai_images {
+        if let (false, Some((provider, model))) = (file_path.exists(), image_model) {
             let is_blocking = code.is_ascii_uppercase();
             let kind_hint = if is_blocking {
                 "solid furniture or obstacle"
@@ -39,10 +42,16 @@ pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool
             };
             let prompt = format!(
                 "16-bit retro pixel art top-down game tile sprite of a {obj_name} ({kind_hint}), \
-                 crisp pixel edges, centered, isolated on a plain solid white background, no text"
+                crisp pixel edges, centered, isolated on a plain solid white background, no text"
             );
 
-            match generate_image_png(&prompt, OBJECT_SPRITE_SIZE).await {
+            match llm_client::mods::util::generate_image_for_model(
+                provider,
+                model,
+                &prompt,
+                OBJECT_SPRITE_SIZE,
+            )
+            .await {
                 Ok(png_bytes) => {
                     if let Err(e) = fs::write(&file_path, png_bytes) {
                         eprintln!("Failed to save sprite {}: {e}", file_path.display());
@@ -51,7 +60,7 @@ pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool
                     }
                 }
                 Err(e) => {
-                    eprintln!("Skipping AI sprite for '{obj_name}': {e}");
+                    warnings.push(format!("Object sprite '{obj_name}' failed: {e}"));
                 }
             }
         }
@@ -75,7 +84,7 @@ pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool
 
         let mut existing = list_png_files(&folder);
 
-        if existing.len() < MAX_PORTRAIT_POOL && use_ai_images {
+        if let (true, Some((provider, model))) = (existing.len() < MAX_PORTRAIT_POOL, image_model) {
 
             let idx = existing.len() + 1;
             let new_file = folder.join(format!("{sub_dir}_{idx:02}.png"));
@@ -125,7 +134,13 @@ pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool
             };
 
 
-            match generate_image_png(&prompt, PORTRAIT_SPRITE_SIZE).await {
+            match llm_client::mods::util::generate_image_for_model(
+                provider,
+                model,
+                &prompt,
+                PORTRAIT_SPRITE_SIZE,
+            )
+            .await {
                 Ok(png_bytes) => {
                     if fs::write(&new_file, png_bytes).is_ok() {
                         println!("Generated new portrait sprite: {}", new_file.display());
@@ -133,7 +148,7 @@ pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool
                     }
                 }
                 Err(e) => {
-                    eprintln!("Skipping AI portrait generation: {e}");
+                    warnings.push(format!("AI portrait generation failed for '{code}': {e}"));
                 }
             }
         }
@@ -148,6 +163,9 @@ pub async fn populate_context_sprites(context: &mut Context, use_ai_images: bool
             }
         }
     }
+
+    warnings
+
 }
 
 fn slugify(name: &str) -> String {

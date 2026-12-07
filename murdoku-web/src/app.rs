@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use leptos::prelude::*;
 use leptos_meta::{provide_meta_context, MetaTags, Stylesheet, Title};
 
-use crate::api::{check_solution, generate_puzzle, get_hint, PuzzleDto};
+use crate::api::{check_solution, generate_puzzle, get_hint, get_setup_options, PuzzleDto};
 
 pub fn shell(options: LeptosOptions) -> impl IntoView {
     view! {
@@ -26,8 +26,35 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
 pub fn App() -> impl IntoView {
     provide_meta_context();
 
+    let setup_res = Resource::new(|| (), |_| async move { get_setup_options().await });
+
     let size = RwSignal::new(6usize);
-    let use_ai = RwSignal::new(true);
+    let selected_era = RwSignal::new(String::new());
+    let selected_geo = RwSignal::new(String::new());
+    let selected_loc = RwSignal::new(String::new());
+    let selected_text_model = RwSignal::new(String::new());
+    let selected_image_model = RwSignal::new(String::new());
+    let defaults_applied = RwSignal::new(false);
+
+    Effect::new(move |_| {
+        if defaults_applied.get() {
+            return;
+        }
+        if let Some(Ok(opts)) = setup_res.get() {
+            if let Some(first_t) = opts.text_models.first() {
+                selected_text_model.set(first_t.value.clone());
+            } else {
+                selected_text_model.set("none".to_string());
+            }
+            if let Some(first_i) = opts.image_models.first() {
+                selected_image_model.set(first_i.value.clone());
+            } else {
+                selected_image_model.set("none".to_string());
+            }
+            defaults_applied.set(true);
+        }
+    });
+
     let loading = RwSignal::new(false);
     let puzzle = RwSignal::new(Option::<PuzzleDto>::None);
     let selected_person = RwSignal::new(Option::<char>::None);
@@ -37,18 +64,25 @@ pub fn App() -> impl IntoView {
     let notes = RwSignal::new(HashMap::<(usize, usize), BTreeSet<char>>::new());
     let checked_clues = RwSignal::new(BTreeSet::<(char, usize)>::new());
     let status_msg = RwSignal::new(String::new());
+    let llm_warnings = RwSignal::new(Vec::<String>::new());
 
     let on_new_game = move |_| {
         if loading.get() {
             return;
         }
         loading.set(true);
-        status_msg.set("Generating mystery & pixel sprites...".to_string());
+        llm_warnings.set(Vec::new());
+        status_msg.set("Generating mystery, story & pixel sprites...".to_string());
+
         let n = size.get();
-        let ai = use_ai.get();
+        let era = selected_era.get();
+        let geo = selected_geo.get();
+        let loc = selected_loc.get();
+        let text_choice = selected_text_model.get();
+        let image_choice = selected_image_model.get();
 
         leptos::task::spawn_local(async move {
-            match generate_puzzle(n, ai).await {
+            match generate_puzzle(n, era, geo, loc, text_choice, image_choice).await {
                 Ok(dto) => {
                     let first_char = dto.people.first().map(|p| p.code);
                     selected_person.set(first_char);
@@ -56,10 +90,12 @@ pub fn App() -> impl IntoView {
                     notes.set(HashMap::new());
                     checked_clues.set(BTreeSet::new());
                     status_msg.set(String::new());
+                    llm_warnings.set(dto.warnings.clone());
                     puzzle.set(Some(dto));
                 }
                 Err(e) => {
-                    status_msg.set(format!("Error: {e}"));
+                    status_msg.set(String::new());
+                    llm_warnings.set(vec![format!("Puzzle generation failed: {e}")]);
                 }
             }
             loading.set(false);
@@ -104,7 +140,6 @@ pub fn App() -> impl IntoView {
         });
     };
 
-
     view! {
         <Stylesheet id="leptos" href="/pkg/murdoku-web.css"/>
         <Title text="Murdoku — Detective Grid Mystery"/>
@@ -112,27 +147,7 @@ pub fn App() -> impl IntoView {
         <div class="container">
             <header class="topbar">
                 <h1>"MURDOKU"</h1>
-                <div class="controls">
-                    <label>
-                        "Size: "
-                        <select on:change=move |ev| {
-                            if let Ok(v) = event_target_value(&ev).parse::<usize>() {
-                                size.set(v);
-                            }
-                        }>
-                            <option value="6" selected>"6 x 6"</option>
-                            <option value="8">"8 x 8"</option>
-                            <option value="10">"10 x 10"</option>
-                        </select>
-                    </label>
-                    <label class="checkbox">
-                        <input
-                            type="checkbox"
-                            prop:checked=move || use_ai.get()
-                            on:change=move |ev| use_ai.set(event_target_checked(&ev))
-                        />
-                        " AI Story & Sprites"
-                    </label>
+                <div class="action-buttons">
                     <button class="btn primary" on:click=on_new_game disabled=move || loading.get()>
                         {move || if loading.get() { "Generating..." } else { "New Mystery" }}
                     </button>
@@ -149,6 +164,113 @@ pub fn App() -> impl IntoView {
                 </div>
             </header>
 
+            <section class="setup-panel">
+                {move || match setup_res.get() {
+                    None => view! { <div class="setup-loading">"Discovering settings & available AI models..."</div> }.into_any(),
+                    Some(Err(e)) => view! { <div class="setup-loading">{format!("Failed to load setup options: {e}")}</div> }.into_any(),
+                    Some(Ok(opts)) => {
+                        let eras = opts.eras.clone();
+                        let geo_locs = opts.geo_locs.clone();
+                        let closer_locs = opts.closer_locs.clone();
+                        let text_models = opts.text_models.clone();
+                        let image_models = opts.image_models.clone();
+
+                        view! {
+                            <div class="setup-grid">
+                                <div class="field-group">
+                                    <label>"Era"</label>
+                                    <select on:change=move |ev| selected_era.set(event_target_value(&ev))>
+                                        <option value="">"🎲 Random Era"</option>
+                                        {eras.into_iter().map(|e| {
+                                            let val = e.clone();
+                                            view! { <option value=val>{e}</option> }
+                                        }).collect_view()}
+                                    </select>
+                                </div>
+
+                                <div class="field-group">
+                                    <label>"Geographical Location"</label>
+                                    <select on:change=move |ev| selected_geo.set(event_target_value(&ev))>
+                                        <option value="">"🎲 Random Location"</option>
+                                        {geo_locs.into_iter().map(|g| {
+                                            let val = g.clone();
+                                            view! { <option value=val>{g}</option> }
+                                        }).collect_view()}
+                                    </select>
+                                </div>
+
+                                <div class="field-group">
+                                    <label>"Closer Location"</label>
+                                    <select on:change=move |ev| selected_loc.set(event_target_value(&ev))>
+                                        <option value="">"🎲 Random Venue"</option>
+                                        {closer_locs.into_iter().map(|l| {
+                                            let val = l.clone();
+                                            view! { <option value=val>{l}</option> }
+                                        }).collect_view()}
+                                    </select>
+                                </div>
+
+                                <div class="field-group">
+                                    <label>"Story and Characters by"</label>
+                                    <select
+                                        prop:value=move || selected_text_model.get()
+                                        on:change=move |ev| selected_text_model.set(event_target_value(&ev))
+                                    >
+                                        {text_models.into_iter().map(|m| {
+                                            view! { <option value=m.value>{m.label}</option> }
+                                        }).collect_view()}
+                                        <option value="none">"None (Generic Fallback Names)"</option>
+                                    </select>
+                                </div>
+
+                                <div class="field-group">
+                                    <label>"Illustration by"</label>
+                                    <select
+                                        prop:value=move || selected_image_model.get()
+                                        on:change=move |ev| selected_image_model.set(event_target_value(&ev))
+                                    >
+                                        {image_models.into_iter().map(|m| {
+                                            view! { <option value=m.value>{m.label}</option> }
+                                        }).collect_view()}
+                                        <option value="none">"None (Cached / Letters Only)"</option>
+                                    </select>
+                                </div>
+
+                                <div class="field-group">
+                                    <label>"Game size"</label>
+                                    <select on:change=move |ev| {
+                                        if let Ok(v) = event_target_value(&ev).parse::<usize>() {
+                                            size.set(v);
+                                        }
+                                    }>
+                                        <option value="4">"4 x 4 (Quick)"</option>
+                                        <option value="6" selected>"6 x 6 (Standard)"</option>
+                                        <option value="8">"8 x 8 (Challenging)"</option>
+                                        <option value="10">"10 x 10 (Expert)"</option>
+                                        <option value="12">"12 x 12 (Master)"</option>
+                                    </select>
+                                </div>
+                            </div>
+                        }.into_any()
+                    }
+                }}
+            </section>
+
+            <Show when=move || !llm_warnings.get().is_empty()>
+                <div class="modal-backdrop">
+                    <div class="error-modal">
+                        <h3>"AI Provider Warning"</h3>
+                        <p>"One or more selected AI models could not complete the request. You can play with the fallback setup or pick a different provider/model above:"</p>
+                        <ul>
+                            {move || llm_warnings.get().into_iter().map(|w| view! { <li>{w}</li> }).collect_view()}
+                        </ul>
+                        <button class="btn primary" on:click=move |_| llm_warnings.set(Vec::new())>
+                            "OK, Select Another Model"
+                        </button>
+                    </div>
+                </div>
+            </Show>
+
             <Show when=move || !status_msg.get().is_empty()>
                 <div class="status-banner">{move || status_msg.get()}</div>
             </Show>
@@ -156,7 +278,7 @@ pub fn App() -> impl IntoView {
             {move || match puzzle.get() {
                 None => view! {
                     <div class="welcome">
-                        <p>"Click 'New Mystery' to generate a uniquely solvable Murdoku crime scene."</p>
+                        <p>"Choose your setting and AI models above, then click 'New Mystery' to generate a uniquely solvable Murdoku case."</p>
                     </div>
                 }.into_any(),
                 Some(p) => {
@@ -227,8 +349,6 @@ pub fn App() -> impl IntoView {
                                             return;
                                         }
 
-                                        // 1. If someone is already standing on this cell:
-                                        //    - Clicking them removes them!
                                         let existing_person = placements
                                             .get()
                                             .into_iter()
@@ -242,7 +362,6 @@ pub fn App() -> impl IntoView {
                                             return;
                                         }
 
-                                        // 2. Otherwise, place selected suspect (or toggle pencil note)
                                         let Some(sel) = selected_person.get() else { return; };
 
                                         if pencil_mode.get() {
@@ -268,7 +387,6 @@ pub fn App() -> impl IntoView {
                                             map.remove(&(r, c));
                                         });
                                     };
-
 
                                     let tooltip = if obj != '_' {
                                         format!("{room_title} | {obj_title}")
@@ -302,13 +420,13 @@ pub fn App() -> impl IntoView {
                                                     if !avatar.is_empty() {
                                                         view! { <img src=avatar class="pixel-sprite placed-avatar"/> }.into_any()
                                                     } else {
-                                                        view! { <span class="placed-token">{ch.to_ascii_uppercase().to_string()}</span> }.into_any()
+                                                        view! { <div class="placed-token">{ch.to_ascii_uppercase().to_string()}</div> }.into_any()
                                                     }
                                                 } else {
                                                     let cell_notes = notes.get().get(&(r, c)).cloned().unwrap_or_default();
                                                     if !cell_notes.is_empty() {
                                                         let text: String = cell_notes.iter().map(|c| c.to_ascii_uppercase()).collect();
-                                                        view! { <span class="notes">{text}</span> }.into_any()
+                                                        view! { <div class="notes">{text}</div> }.into_any()
                                                     } else {
                                                         view! { <span/> }.into_any()
                                                     }
@@ -339,13 +457,11 @@ pub fn App() -> impl IntoView {
                                                     view! {
                                                         <li
                                                             class=move || if is_done() { "done" } else { "" }
-                                                            on:click=move |_| {
-                                                                checked_clues.update(|set| {
-                                                                    if !set.remove(&(code, idx)) {
-                                                                        set.insert((code, idx));
-                                                                    }
-                                                                });
-                                                            }
+                                                            on:click=move |_| checked_clues.update(|s| {
+                                                                if !s.remove(&(code, idx)) {
+                                                                    s.insert((code, idx));
+                                                                }
+                                                            })
                                                         >
                                                             {line}
                                                         </li>
