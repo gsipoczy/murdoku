@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve paths relative to where this script lives (inside `murdoku/`)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PARENT_DIR="$(dirname "$SCRIPT_DIR")"
+LLM_DIR="$PARENT_DIR/llm_client"
+DEST_DIR="/mnt/c/Users/gabor/OneDrive/Dokumente/tmp/rust_murdoku"
+
+# Default commit message if none is passed as an argument
+COMMIT_MSG="${1:-"Sync changes $(date '+%Y-%m-%d %H:%M:%S')"}"
+
+sync_repo() {
+    local repo_dir="$1"
+    local repo_name
+    repo_name="$(basename "$repo_dir")"
+
+    echo "=========================================="
+    echo "Syncing Git repository: $repo_name"
+    echo "=========================================="
+    cd "$repo_dir"
+
+    # Stage all changes (new, modified, deleted)
+    git add -A
+
+    # Commit only if there are staged changes
+    if ! git diff --cached --quiet; then
+        git commit -m "$COMMIT_MSG"
+    else
+        echo "No local changes to commit in $repo_name."
+    fi
+
+    # Pull with rebase to avoid messy merge commits, then push
+    git pull --rebase
+    git push
+}
+
+# 1. Sync llm_client with GitHub
+sync_repo "$LLM_DIR"
+
+# 2. Sync murdoku with GitHub
+sync_repo "$SCRIPT_DIR"
+
+# 3. Copy both directories to Windows OneDrive folder (excluding target & Cargo.lock)
+echo "=========================================="
+echo "Copying clean source files to Windows..."
+echo "=========================================="
+mkdir -p "$DEST_DIR"
+
+# Note: No trailing slash on source dirs so `llm_client/` and `murdoku/` 
+# folders themselves are created inside `$DEST_DIR`
+rsync -av --delete \
+    --exclude='target/' \
+    --exclude='Cargo.lock' \
+    --exclude='.git/' \
+    "$LLM_DIR" "$SCRIPT_DIR" "$DEST_DIR/"
+
+echo "Done! Both repos synced and backed up to $DEST_DIR"
