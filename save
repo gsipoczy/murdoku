@@ -5,7 +5,18 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PARENT_DIR="$(dirname "$SCRIPT_DIR")"
 LLM_DIR="$PARENT_DIR/llm_client"
-DEST_DIR="/mnt/c/Users/gabor/OneDrive/Dokumente/tmp/rust_murdoku"
+
+# Detect Windows user directory automatically
+if [ -d "/mnt/c/Users/gabor" ]; then
+    WIN_USER="gabor"
+elif [ -d "/mnt/c/Users/gsipo" ]; then
+    WIN_USER="gsipo"
+else
+    echo "Error: Could not find Windows user directory for 'gabor' or 'gsipo' in /mnt/c/Users/"
+    exit 1
+fi
+
+DEST_DIR="/mnt/c/Users/$WIN_USER/OneDrive/Dokumente/tmp/rust_murdoku"
 
 # Default commit message if none is passed as an argument
 COMMIT_MSG="${1:-"Sync changes $(date '+%Y-%m-%d %H:%M:%S')"}"
