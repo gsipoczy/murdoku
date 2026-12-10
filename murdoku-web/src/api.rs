@@ -64,7 +64,9 @@ pub async fn get_setup_options() -> Result<SetupOptionsDto, ServerFnError> {
     use llm_client::mods::client::get_available_models;
     use crate::state::ServerState;
 
-    let state = expect_context::<Arc<Mutex<ServerState>>>();
+    let state = use_context::<Arc<Mutex<ServerState>>>()
+        .ok_or_else(|| ServerFnError::new("ServerState context not available"))?;
+
     let (eras, geo_locs, closer_locs) = state.lock().unwrap().settings_template.get_presets();
 
     let available = get_available_models().await;
@@ -114,7 +116,8 @@ pub async fn generate_puzzle(
     use murdoku::mods::solver::solver::Solver;
     use crate::state::ServerState;
 
-    let state = expect_context::<Arc<Mutex<ServerState>>>();
+    let state = use_context::<Arc<Mutex<ServerState>>>()
+        .ok_or_else(|| ServerFnError::new("ServerState context not available"))?;
     let n = size.clamp(4, 14);
 
     let (mut game, solution, setting) = {
@@ -217,7 +220,8 @@ pub async fn check_solution(
     use std::sync::{Arc, Mutex};
     use crate::state::ServerState;
 
-    let state = expect_context::<Arc<Mutex<ServerState>>>();
+    let state = use_context::<Arc<Mutex<ServerState>>>()
+        .ok_or_else(|| ServerFnError::new("ServerState context not available"))?;
     let guard = state.lock().unwrap();
     let solution = guard
         .current_solution
@@ -283,7 +287,8 @@ pub async fn get_hint(
     use std::sync::{Arc, Mutex};
     use crate::state::ServerState;
 
-    let state = expect_context::<Arc<Mutex<ServerState>>>();
+    let state = use_context::<Arc<Mutex<ServerState>>>()
+        .ok_or_else(|| ServerFnError::new("ServerState context not available"))?;
     let guard = state.lock().unwrap();
     let solution = guard
         .current_solution

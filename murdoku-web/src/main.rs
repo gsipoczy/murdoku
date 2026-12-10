@@ -23,16 +23,14 @@ async fn main() {
         current_solution: None,
     }));
 
-    let shared_state_ssr = server_state.clone();
-    let shared_state_api = server_state.clone();
-
     let conf = get_configuration(None).unwrap();
     let addr = conf.leptos_options.site_addr;
     let leptos_options = conf.leptos_options;
     let routes = generate_route_list(App);
 
     let shared_state = server_state.clone();
-    let shared_state_fallback = server_state.clone();
+    //let shared_state_fallback = server_state.clone();
+    let shared_state_api = server_state.clone();
     let app = Router::new()
         .nest_service("/assets", ServeDir::new("assets"))
         .route(

@@ -427,19 +427,20 @@ fn render_clue_sentence(
             target,
             distance,
         } => {
-            let dir_word = match dir {
-                Direction::North => "north",
-                Direction::South => "south",
-                Direction::West => "west",
-                Direction::East => "east",
+            let (dir_word, unit) = match dir {
+                Direction::North => ("north", "row"),
+                Direction::South => ("south", "row"),
+                Direction::West => ("west", "column"),
+                Direction::East => ("east", "column"),
             };
             let t_name = person_name(target);
             match distance {
                 None => format!("{subj} was somewhere {dir_word} of {t_name}."),
-                Some(1) => format!("{subj} was 1 row/column {dir_word} of {t_name}."),
-                Some(d) => format!("{subj} was {d} rows/columns {dir_word} of {t_name}."),
+                Some(1) => format!("{subj} was 1 {unit} {dir_word} of {t_name}."),
+                Some(d) => format!("{subj} was {d} {unit}s {dir_word} of {t_name}."),
             }
         }
+
     }
 }
 
