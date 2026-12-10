@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use leptos::prelude::*;
+use leptos::server_fn::codec::Json;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,7 +58,7 @@ pub struct HintDto {
     pub col: usize,
 }
 
-#[server(GetSetupOptions, "/api")]
+#[server(GetSetupOptions, "/api", input = Json)]
 pub async fn get_setup_options() -> Result<SetupOptionsDto, ServerFnError> {
     use std::sync::{Arc, Mutex};
     use llm_client::mods::client::get_available_models;
@@ -94,7 +95,7 @@ pub async fn get_setup_options() -> Result<SetupOptionsDto, ServerFnError> {
     })
 }
 
-#[server(GeneratePuzzle, "/api")]
+#[server(GeneratePuzzle, "/api", input = Json)]
 pub async fn generate_puzzle(
     size: usize,
     era: String,
@@ -209,7 +210,7 @@ pub async fn generate_puzzle(
     Ok(dto)
 }
 
-#[server(CheckSolution, "/api")]
+#[server(CheckSolution, "/api", input = Json)]
 pub async fn check_solution(
     placements: HashMap<char, (usize, usize)>,
 ) -> Result<CheckResultDto, ServerFnError> {
@@ -275,7 +276,7 @@ pub async fn check_solution(
     })
 }
 
-#[server(GetHint, "/api")]
+#[server(GetHint, "/api", input = Json)]
 pub async fn get_hint(
     placements: HashMap<char, (usize, usize)>,
 ) -> Result<HintDto, ServerFnError> {
