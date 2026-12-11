@@ -37,10 +37,11 @@ pub async fn populate_context_sprites(
         if let (false, Some((provider, model))) = (file_path.exists(), image_model) {
             let is_blocking = code.is_ascii_uppercase();
             let kind_hint = if is_blocking {
-                "solid furniture or obstacle"
+                "solid tall furniture, wall fixture, or obstacle"
             } else {
-                "flat floor item or rug"
+                "chair, armchair, bed, bench, stool, or flat floor item"
             };
+
             let prompt = format!(
                 "16-bit retro pixel art top-down game tile sprite of a {obj_name} ({kind_hint}), \
                 crisp pixel edges, centered, isolated on a plain solid white background, no text"

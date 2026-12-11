@@ -51,8 +51,8 @@ Generate a short, atmospheric murder mystery introduction (3–4 sentences) fitt
 Strict Rules:
 1. PEOPLE: Every character's name MUST fit the historical age and geographical location, and their first name MUST start with their uppercase key letter (e.g. 'a' -> "Albert Meyer"). Specify "sex" as either "male" or "female". Character '{victim_code}' is the MURDER VICTIM.
 2. ROOMS / ZONES: Each room code represents a distinct area of the "{closer}" (for example: indoor rooms, corridors, gardens, terraces, courtyards, or a car park—whatever naturally fits the era and venue).
-3. WALKABLE OBJECTS (lowercase keys: [{walkable_list}]): Floor items a person can stand ON or beside, fitting the era (e.g., Persian rug, cobblestone grate, manhole cover, puddle, wooden floorboards, flowerbed).
-4. BLOCKING OBJECTS (uppercase keys: [{blocking_list}]): Solid obstacles a person cannot stand on, only beside, fitting the era (e.g., tiled stove, oak desk, parked motorcar, fountain, bookshelf, hedge).
+3. WALKABLE OBJECTS (lowercase keys: [{walkable_list}]): Seats, resting spots, or floor items a person can sit/lie/stand ON or beside, fitting the era (e.g., wooden chair, plush armchair, velvet sofa, four-poster bed, bar stool, park bench, Persian rug, trapdoor, cobblestone grate).
+4. BLOCKING OBJECTS (uppercase keys: [{blocking_list}]): Tall or solid obstacles a person cannot occupy, only stand beside, fitting the era (e.g., tiled stove, oak desk, bookshelf, grandfather clock, grand piano, marble fountain, parked motorcar, statue).
 
 Return ONLY valid JSON matching this schema:
 {{
