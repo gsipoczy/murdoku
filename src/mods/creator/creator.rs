@@ -101,7 +101,39 @@ impl GeneratedBoard {
                     }
                 }
             }
+            //removable.shuffle(rng);
+
+                        // Shuffle first so clues within the same priority tier are pruned in random order
             removable.shuffle(rng);
+
+            // Prune boring/repetitive clues FIRST so flavorful object & room clues survive LAST
+            removable.sort_by_key(|(_, clue)| match clue {
+                // Tier 0 (Pruned first): Over-abundant negative & exact-distance clues
+                Clue::NotInRoom(_)
+                | Clue::NotTouchingWall
+                | Clue::NotInCorner
+                | Clue::Direction { distance: Some(_), .. } => 0,
+
+                // Tier 1: General direction & room-side clues
+                Clue::Direction { distance: None, .. }
+                | Clue::RoomSide { .. }
+                | Clue::BoardSide(_) => 1,
+
+                // Tier 2: Direct room & wall clues
+                Clue::InRoom(_)
+                | Clue::SameRoom(_)
+                | Clue::TouchingWall
+                | Clue::InCorner => 2,
+
+                // Tier 3 (Pruned last -> most likely to survive!): Objects & isolation
+                Clue::On(_)
+                | Clue::Beside(_)
+                | Clue::RoomHas { .. }
+                | Clue::Alone => 3,
+
+                Clue::Victim => 4,
+            });
+
 
             // Greedily prune any clue whose removal keeps the solution unique
             for (person, clue) in removable {
@@ -334,20 +366,20 @@ impl GeneratedBoard {
                 } else if c > oc {
                     clues.push(Clue::Direction {
                         dir: Direction::East,
-target: other_person,
-distance: None,
-});
-clues.push(Clue::Direction {
-dir: Direction::East,
-target: other_person,
-distance: Some(c - oc),
-});
-}
-}
-result.insert(person, clues);
-}
-result
-}
+                        target: other_person,
+                        distance: None,
+                    });
+                    clues.push(Clue::Direction {
+                        dir: Direction::East,
+                        target: other_person,
+                        distance: Some(c - oc),
+                    });
+                }
+            }
+            result.insert(person, clues);
+        }
+        result
+    }
 }
 
 
